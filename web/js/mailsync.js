@@ -1,6 +1,7 @@
 // 문플로·썬플로 공통 — 구글 시트 우체통: 편지(무제한)와 선물(꽃·골드, 하루 3번, 30분 뒤 도착)을 서로 주고받음
 'use strict';
 (() => {
+  if (window.MOONFLO_EXPANSION_PREVIEW) return;
   const url = () => RULES.mailUrl || '';
   const q = (u, extra) => u + (u.includes('?') ? '&' : '?') + 't=' + Date.now() + (extra || '');
   const GIFT_DAY = 3, LIM = () => ({ coins: 500, flowers: 10 });   // 선물: 하루 3번, 한 번에 골드 500·꽃 10송이까지 (나중에 늘릴 수 있음)

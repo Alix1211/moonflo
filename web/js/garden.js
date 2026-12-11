@@ -165,22 +165,24 @@
     }
     ctx.globalAlpha = 1;
   }
-  function harvestOne(b, k) {
+  function harvestOne(b, k, quiet = false) {
     const cell = G.S.beds[b][k], [x, y, w] = cellRect(b, k), f = FD(cell.f);
-    const n = RULES.harvestYield + (G.S.glove >= 4 && Math.random() < RULES.gloveBonusChance ? 1 : 0);      // 장갑 4칸이면 가끔 한 송이 더
-      + (Math.random() < bonus('harvest') ? 1 : 0);                                                              // 소품 능력: 가끔 한 송이 더
-    addBloom(cell.f, n); G.S.stats.harvest++; SFX.both('harvest');
+    const n = RULES.harvestYield + (G.S.glove >= 4 && Math.random() < RULES.gloveBonusChance ? 1 : 0)
+      + (bonus('harvest') > 0 && Math.random() < bonus('harvest') ? 1 : 0);
+    addBloom(cell.f, n); G.S.stats.harvest++;
+    G.S.beds[b][k] = { s: 'empty' };
+    if (quiet) return;
+    SFX.both('harvest');
     { const [, , , hh] = cellRect(b, k); fxPollen(x, y, w, hh || w, f.color, n > RULES.harvestYield ? 34 : 22); }
     floatText(`+${n} ${f.name}`, x + w / 2, y, n > RULES.harvestYield ? '#ffe27a' : '#fff6c8');
-    G.S.beds[b][k] = { s: 'empty' };
     if (Math.random() < .25 && typeof buddyReact === 'function') buddyReact('예쁘게 피었어요!', 'po_harvest'); else if (typeof buddyCheer === 'function') buddyCheer();
   }
-  function waterOne(b, k) {
+  function waterOne(b, k, quiet = false) {
     const cell = G.S.beds[b][k], [x, y, w, h] = cellRect(b, k), f = FD(cell.f);
-    fxDrops(x, y, w, h); SFX.play('water', 0, 120);
+    if (!quiet) { fxDrops(x, y, w, h); SFX.play('water', 0, 120); }
     const dur = f.grow[cell.s === 'seed' ? 0 : 1] * MIN * (1 - bonus('grow'));   // 소품 능력: 자라는 시간 단축
     cell.wet = true; cell.dur = dur; cell.until = Date.now() + dur;
-    floatText(fmtLeft(cell.until - Date.now()), x + w / 2, y + h / 2, '#dff4ff');
+    if (!quiet) floatText(fmtLeft(cell.until - Date.now()), x + w / 2, y + h / 2, '#dff4ff');
   }
   function apply(b, k, act) {
     const cell = G.S.beds[b][k], [x, y, w, h] = cellRect(b, k);
@@ -265,10 +267,21 @@
       have.forEach((f, i) => text(`${f.name}  ${G.S.flowers[f.id]}송이`, x + (i % cols) * cw + 10, y + 40 + Math.floor(i / cols) * lh, fs, '#6e4b28', 'left'));
     } });
   }
+  const spiritVisits = [];
   const scr = G.screens.garden = {
+    spiritWork(b, k) {
+      const cell = G.S.beds[b][k], act = actionFor(cell);
+      if (act === 'water') waterOne(b, k, true);
+      else if (act === 'harvest') { harvestOne(b, k, true); G.S.beds[b][k] = { s: 'tilled' }; }
+      else if (act === 'till') cell.s = 'tilled';
+      else return false;
+      spiritVisits[b] = { k, until: Date.now() + 1300 };
+      st.dirtyBed[b] = true; G.dirty = true;
+      return true;
+    },
     invalidate() { st.lock = []; st.dirtyBed = st.dirtyBed.map(() => true); for (let i = 0; i < G.S.beds.length; i++) st.dirtyBed[i] = true; G.dirty = true; },
     onMode() { st.scroll = 0; st.page = 0; st.anim = null; st.cache = []; st.layer = null; st.fairy = null; this.invalidate(); },
-    busy: () => !!st.anim || st.fx.length > 0 || !!st.fairy || (Date.now() >= G.S.fairyAt && !G.popup),
+    busy: () => spiritVisits.some(v => v && v.until > Date.now()) || !!st.anim || st.fx.length > 0 || !!st.fairy || (Date.now() >= G.S.fairyAt && !G.popup),
     draw() {
       stepAnim();
       const W = cfg().bedW, H = bedH();
@@ -330,6 +343,12 @@
       if (G.S.owned.p_n5 && G.img.prop_n5) { const r = birdRect(); ctx.drawImage(G.img.prop_n5, r[0], r[1] + Math.sin(Date.now() / 600) * 3, r[2], r[3]); }   // 게시판 위 노란 새
       drawTopInfo();
       drawFx();
+      if (typeof MoonExpansion !== 'undefined' && G.S.expansion) G.S.expansion.spirits.forEach(spirit => {
+        if (spirit.bed < 0) return;
+        const v = spiritVisits[spirit.bed], moving = !!v && v.until > G.now;
+        const [x, y, w] = cellRect(spirit.bed, v ? v.k : 0);
+        if (x >= (G.mode === 'pad' ? cfg().fadeTo : 0) && x < G.L.W - w) MoonExpansion.drawSlime(x + w * .5, y - 20, w * .30, G.now, moving);
+      });
       fairyStep(); drawFairy();
     },
     fairyHit: p => !!st.fairy && !st.fairy.caught && Math.hypot(p.x - st.fairy.x, p.y - st.fairy.y) < 130,

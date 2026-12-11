@@ -49,6 +49,11 @@
     const pg = Story.prog();
     if (pg >= 0) { const t = '박람회 준비  ' + '●'.repeat(Math.min(pg, 4)) + '○'.repeat(Math.max(0, 4 - pg)), f2 = pd() ? 34 : 42; ctx.font = font(f2, 800); const tw = ctx.measureText(t).width + 50;
       rrect(G.L.W / 2 - tw / 2, pd() ? 24 : 40, tw, f2 + 30, (f2 + 30) / 2); ctx.fillStyle = 'rgba(255,248,232,.92)'; ctx.fill(); text(t, G.L.W / 2, (pd() ? 24 : 40) + (f2 + 30) / 2 + 2, f2, '#c0522c', 'center'); }
+    if (G.screens.expansion) {
+      const r = pd() ? [66, G.L.H - 150, 405, 110] : [55, G.L.H - 200, 460, 150];
+      button(r, '전원 농장', { size: fs });
+      st.btns.push({ rect: r, fn: () => go('expansion') });
+    }
     exitBtn('돌아가기', () => go(st.from));
   }
   function drawShop() {
@@ -86,7 +91,7 @@
     exitBtn('마을로', () => { st.shop = null; G.dirty = true; });
   }
   G.screens.village = {
-    onEnter(prev) { if (prev && prev !== 'shop') { st.from = prev; st.shop = null; } },
+    onEnter(prev) { if (prev && prev !== 'shop' && prev !== 'expansion') { st.from = prev; st.shop = null; } },
     busy: () => !!st.shop && Date.now() < st.tw + 50,
     slow: () => !st.shop && SHOPS.some(o => !isLock(o) && Story.hasQuest(o.id)),   // 느낌표가 튀는 동안만 부드럽게 다시 그림
     onButton() {},

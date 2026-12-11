@@ -115,8 +115,8 @@ function resize() {
 }
 
 /* ---------- 저장 ---------- */
-const SAVE_KEY = 'moonsun_farm_v1';
-const DEV = (() => { try { let d = localStorage.getItem('moonsun_dev'); if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem('moonsun_dev', d); } return d; } catch (e) { return 'x' + Math.random().toString(36).slice(2, 8); } })();
+const SAVE_KEY = window.MOONFLO_EXPANSION_PREVIEW ? 'moonflo_expansion_preview_v1' : 'moonsun_farm_v1';
+const DEV = (() => { try { let d = localStorage.getItem((window.MOONFLO_EXPANSION_PREVIEW ? 'moonflo_expansion_dev' : 'moonsun_dev')); if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem((window.MOONFLO_EXPANSION_PREVIEW ? 'moonflo_expansion_dev' : 'moonsun_dev'), d); } return d; } catch (e) { return 'x' + Math.random().toString(36).slice(2, 8); } })();
 function newState() {
   const S = {
     v: 1, rv: 2, created: Date.now(), cur: 'tulip',
@@ -429,6 +429,7 @@ function tick() {
     }
   }
   if (changed) { G.screens.garden.invalidate(); save(); }
+  if (typeof MoonExpansion !== 'undefined') MoonExpansion.tick();
   refreshOrders(); checkShopMails(); checkAttendance();
   if (typeof buddyTick === 'function') buddyTick();
   const m = new Date(G.now).getMinutes();
@@ -485,6 +486,13 @@ function fillSides() {
 
 function start() {
   G.S = loadState();
+  if (window.MOONFLO_EXPANSION_PREVIEW && !G.S.expansionPreviewSeeded) {
+    G.S.coins = 8500; G.S.gems = 425; G.S.expansionPreviewSeeded = true;
+    while (G.S.beds.length < 5) G.S.beds.push(Array.from({length: 16}, () => ({s: 'empty'})));
+    for (const name of ['daisy', 'rose', 'lavender', 'tulip']) G.S.flowers[name] = 8;
+    G.S.beds[0][0] = {s: 'seed', f: 'tulip', wet: false};
+    G.S.beds[0][1] = {s: 'bloom', f: 'daisy'};
+  }
   resize();
   window.addEventListener('resize', resize);
   refreshOrders();
