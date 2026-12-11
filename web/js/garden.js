@@ -1,12 +1,22 @@
 // 문선농장 — 정원: 화단 가로 스크롤, 칸 누르기/쓸기로 갈기·심기·물주기·수확
 'use strict';
-(() => {
+function installFarmGarden(group) {
+  const crop = !!group, screen = crop ? group+"Farm" : "garden";
+  const player = () => crop ? Farm03.data(group) : G.S;
+  const hasCropBed = () => crop && Farm03.art(group+"Bed");
+  const geometry = () => hasCropBed() ? Farm03.plotGeometry[group] : BED;
+  const specimen = id => crop ? Farm03.all[id] : FD(id);
+  const seedCount = id => crop ? player().seeds[id] || 0 : seedN(id);
+  const deduct = id => { if (crop) player().seeds[id]--; else takeSeed(id); };
+  const harvested = (id,n) => { if (crop) player().stock[id]=(player().stock[id]||0)+n; else addBloom(id,n); };
+  const picker = () => openSeedPicker(group);
+  const bedImage = () => (crop && Farm03.art(group+"Bed")) || G.img.bed_base;
   const st = { scroll: 0, target: null, anim: null, drag: null, cache: [], dirtyBed: [], page: 0 };
 
   const cfg = () => G.L.garden;
-  const bedH = () => Math.round(cfg().bedW * BED.h / BED.w);
+  const bedH = () => Math.round(cfg().bedW * geometry().h / geometry().w);
   const pitch = () => G.mode === 'pad' ? cfg().bedW + cfg().gap : G.L.W;
-  const total = () => RULES.maxBeds;     // 잠긴 화단까지 포함한 전체 칸 수
+  const total = () => crop ? player().beds.length : RULES.maxBeds;     // 잠긴 화단까지 포함한 전체 칸 수
   function maxScroll() {
     const n = total();
     if (G.mode === 'phone') return (n - 1) * G.L.W;
@@ -14,16 +24,43 @@
   }
   const bedX = i => cfg().x0 + i * pitch() - st.scroll;
 
-  function cellRect(i, k) {   // 화면 좌표의 칸
-    const s = cfg().bedW / BED.w, r = Math.floor(k / 4), c = k % 4;
-    return [bedX(i) + (BED.x0 + c * BED.px) * s, cfg().y + (BED.y0 + r * BED.py) * s, BED.cw * s, BED.ch * s];
+  function cellLocal(k, width, height) {
+    const g=geometry(), row=Math.floor(k/4), col=k%4, sx=width/g.w;
+    if(!hasCropBed())return [(g.x0+col*g.px)*sx,(g.y0+row*g.py)*sx,g.cw*sx,g.ch*sx];
+    const sy=height/g.h;
+    return [(g.cols[col]-g.sx-g.cw/2)*sx,(g.rows[row]-g.sy-g.ch/2)*sy,g.cw*sx,g.ch*sy];
+  }
+  function cellRect(i,k){
+    const [x,y,w,h]=cellLocal(k,cfg().bedW,bedH());
+    return [bedX(i)+x,cfg().y+y,w,h];
+  }
+  function drawPlotSoil(x,cx,cy,cw,ch,wet){
+    x.save();
+    x.translate(cx+cw/2,cy+ch/2);
+    x.scale(cw/2,ch/2);
+    const tint=x.createRadialGradient(0,0,.14,0,0,1);
+    tint.addColorStop(0,wet?'rgba(49,30,20,.68)':'rgba(226,154,91,.29)');
+    tint.addColorStop(.68,wet?'rgba(55,31,24,.48)':'rgba(209,132,74,.21)');
+    tint.addColorStop(1,'rgba(58,34,24,0)');
+    x.fillStyle=tint;
+    x.fillRect(-1,-1,2,2);
+    x.restore();
   }
   function hitCell(p) {       // 칸 사이 틈까지 포함해 넉넉히
     if (G.mode === 'pad' && p.x < (cfg().fadeFrom + cfg().fadeTo) / 2) return null;   // 흐려져 안 보이는 부분
-    const s = cfg().bedW / BED.w;
-    for (let i = 0; i < G.S.beds.length; i++) {
-      const lx = (p.x - bedX(i)) / s - BED.x0 + (BED.px - BED.cw) / 2, ly = (p.y - cfg().y) / s - BED.y0 + (BED.py - BED.ch) / 2;
-      const c = Math.floor(lx / BED.px), r = Math.floor(ly / BED.py);
+    if(hasCropBed()){
+      for(let b=0;b<player().beds.length;b++){
+        for(let k=0;k<16;k++){
+          const [x,y,w,h]=cellRect(b,k);
+          if(inRect(p,[x-2,y-2,w+4,h+4]))return {b,k};
+        }
+      }
+      return null;
+    }
+    const s = cfg().bedW / geometry().w;
+    for (let i = 0; i < player().beds.length; i++) {
+      const lx = (p.x - bedX(i)) / s - geometry().x0 + (geometry().px - geometry().cw) / 2, ly = (p.y - cfg().y) / s - geometry().y0 + (geometry().py - geometry().ch) / 2;
+      const c = Math.floor(lx / geometry().px), r = Math.floor(ly / geometry().py);
       if (c >= 0 && c < 4 && r >= 0 && r < 4) return { b: i, k: r * 4 + c };
     }
     return null;
@@ -57,7 +94,7 @@
     } finally { ctx = old; }
     return c;
   }
-  const bedCanvas = i => i < G.S.beds.length ? st.cache[i] : lockedBed(i);
+  const bedCanvas = i => i < player().beds.length ? st.cache[i] : lockedBed(i);
 
   /* ---- 화단 한 개를 미리 그려 두기 (그릴 때마다 꽃 48개를 새로 그리지 않게) ---- */
   function renderBed(i) {
@@ -67,21 +104,28 @@
     const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height);
     x.imageSmoothingQuality = 'high';
     x.save(); x.shadowColor = 'rgba(40,30,10,.42)'; x.shadowBlur = 30; x.shadowOffsetX = 8; x.shadowOffsetY = 22;
-    x.drawImage(G.img.bed_base, 30, 20, W, H); x.restore();   // 그림자는 한 번만 구워 둠
+    const shape=bedImage(); if(shape) x.drawImage(shape,30,20,W,H); x.restore();   // 그림자는 한 번만 구워 둠
     x.translate(30, 20);
-    const s = W / BED.w;
-    G.S.beds[i].forEach((cell, k) => {
-      if (cell.s === 'empty') return;
-      const r = Math.floor(k / 4), cc = k % 4;
-      const cx = (BED.x0 + cc * BED.px) * s, cy = (BED.y0 + r * BED.py) * s, cw = BED.cw * s, ch = BED.ch * s;
-      x.drawImage(cell.wet ? G.img.cell_wet_overlay : G.img.cell_tilled_overlay, cx, cy, cw, ch);
+    player().beds[i].forEach((cell, k) => {
+      if(crop&&!Expansion09.accessible(group,i,k)){
+        const [cx,cy,cw,ch]=cellLocal(k,W,H);
+        x.beginPath();x.roundRect(cx,cy,cw,ch,8);x.fillStyle='rgba(33,28,20,.34)';x.fill();
+        return;
+      }
+      if(cell.s==='empty')return;
+      const [cx,cy,cw,ch]=cellLocal(k,W,H);
+      if(hasCropBed())drawPlotSoil(x,cx,cy,cw,ch,cell.wet);
+      else {
+        const soil=cell.wet ? G.img.cell_wet_overlay : G.img.cell_tilled_overlay;
+        if(soil)x.drawImage(soil,cx,cy,cw,ch);
+      }
       if (cell.s === 'tilled') return;
       const name = `flower_${baseId(cell.f)}_${cell.s}${cell.wet && cell.s !== 'bloom' ? '_wet' : ''}`;
-      const im = G.img[name]; if (!im) return;
+      const im = crop ? Farm03.cropArt(cell.f,cell.s) : G.img[name]; if (!im) return;
       const sz = cw * 1.05;
       if (SPECIAL[cell.f]) drawHalo(cx + cw / 2, cy + ch * (cell.s === 'seed' ? .5 : .55), cw * (cell.s === 'bloom' ? 1.0 : .65), SPECIAL[cell.f].hue, x);
       if (cell.s === 'seed') {           // 씨앗은 칸 한가운데
-        const b = alphaBox(name);
+        const b = crop ? {cx:.5,cy:.5} : alphaBox(name);
         x.drawImage(im, cx + cw / 2 - b.cx * sz, cy + ch / 2 - b.cy * sz, sz, sz);
       } else {                           // 싹·꽃은 칸 아래에 세움
         x.drawImage(im, cx + cw / 2 - sz / 2, cy + ch - sz + sz * .06, sz, sz);
@@ -165,37 +209,41 @@
     }
     ctx.globalAlpha = 1;
   }
-  function harvestOne(b, k) {
-    const cell = G.S.beds[b][k], [x, y, w] = cellRect(b, k), f = FD(cell.f);
-    const n = RULES.harvestYield + (G.S.glove >= 4 && Math.random() < RULES.gloveBonusChance ? 1 : 0);      // 장갑 4칸이면 가끔 한 송이 더
-      + (Math.random() < bonus('harvest') ? 1 : 0);                                                              // 소품 능력: 가끔 한 송이 더
-    addBloom(cell.f, n); G.S.stats.harvest++; SFX.both('harvest');
+  function harvestOne(b, k, quiet = false) {
+    const cell = player().beds[b][k], [x, y, w] = cellRect(b, k), f = specimen(cell.f);
+    const n = RULES.harvestYield + (G.S.glove >= 4 && Math.random() < RULES.gloveBonusChance ? 1 : 0)
+      + (bonus('harvest') > 0 && Math.random() < bonus('harvest') ? 1 : 0);
+    harvested(cell.f, n); G.S.stats.harvest++;
+    const remaining=crop?(cell.harvestsLeft??3)-1:0;
+    player().beds[b][k]=remaining>0?{s:'bud',f:cell.f,wet:false,harvestsLeft:remaining}:{s:'empty'};
+    if (quiet) return;
+    SFX.both('harvest');
     { const [, , , hh] = cellRect(b, k); fxPollen(x, y, w, hh || w, f.color, n > RULES.harvestYield ? 34 : 22); }
     floatText(`+${n} ${f.name}`, x + w / 2, y, n > RULES.harvestYield ? '#ffe27a' : '#fff6c8');
-    G.S.beds[b][k] = { s: 'empty' };
     if (Math.random() < .25 && typeof buddyReact === 'function') buddyReact('예쁘게 피었어요!', 'po_harvest'); else if (typeof buddyCheer === 'function') buddyCheer();
   }
-  function waterOne(b, k) {
-    const cell = G.S.beds[b][k], [x, y, w, h] = cellRect(b, k), f = FD(cell.f);
-    fxDrops(x, y, w, h); SFX.play('water', 0, 120);
+  function waterOne(b, k, quiet = false) {
+    const cell = player().beds[b][k], [x, y, w, h] = cellRect(b, k), f = specimen(cell.f);
+    if (!quiet) { fxDrops(x, y, w, h); SFX.play('water', 0, 120); }
     const dur = f.grow[cell.s === 'seed' ? 0 : 1] * MIN * (1 - bonus('grow'));   // 소품 능력: 자라는 시간 단축
     cell.wet = true; cell.dur = dur; cell.until = Date.now() + dur;
-    floatText(fmtLeft(cell.until - Date.now()), x + w / 2, y + h / 2, '#dff4ff');
+    if (!quiet) floatText(fmtLeft(cell.until - Date.now()), x + w / 2, y + h / 2, '#dff4ff');
   }
   function apply(b, k, act) {
-    const cell = G.S.beds[b][k], [x, y, w, h] = cellRect(b, k);
+    if(crop&&!Expansion09.accessible(group,b,k))return false;
+    const cell = player().beds[b][k], [x, y, w, h] = cellRect(b, k);
     if (actionFor(cell) !== act) return false;
-    const f = FD(cell.f);
+    const f = specimen(cell.f);
     if (act === 'till') { cell.s = 'tilled'; fxSoil(x, y, w, h, 8); SFX.play('till', 0, 90); if (Math.random() < .2 && typeof buddyReact === 'function') buddyReact('쓱쓱 땅을 갈아요', 'po_hoe'); }
     else if (act === 'plant') {
-      if (seedN(G.S.cur) <= 0) return false;
-      takeSeed(G.S.cur); cell.s = 'seed'; cell.f = G.S.cur; cell.wet = false; fxSoil(x, y, w, h, 12); SFX.play('plant', 0, 90);
+      if (seedCount(player().cur) <= 0) return false;
+      deduct(player().cur); cell.s = 'seed'; cell.f = player().cur; cell.wet = false; fxSoil(x, y, w, h, 12); SFX.play('plant', 0, 90);
     } else if (act === 'water') {
       waterOne(b, k);                                   // 조리개가 좋아지면 옆 칸도 함께
-      for (const kk of spread(k, G.S.can)) if (actionFor(G.S.beds[b][kk]) === 'water') waterOne(b, kk);
+      for (const kk of spread(k, G.S.can)) if (actionFor(player().beds[b][kk]) === 'water') waterOne(b, kk);
     } else if (act === 'harvest') {
       harvestOne(b, k);                                 // 장갑이 좋아지면 옆 꽃도 함께
-      for (const kk of spread(k, G.S.glove)) if (actionFor(G.S.beds[b][kk]) === 'harvest') harvestOne(b, kk);
+      for (const kk of spread(k, G.S.glove)) if (actionFor(player().beds[b][kk]) === 'harvest') harvestOne(b, kk);
     }
     st.dirtyBed[b] = true; G.dirty = true; save();
     return true;
@@ -265,22 +313,33 @@
       have.forEach((f, i) => text(`${f.name}  ${G.S.flowers[f.id]}송이`, x + (i % cols) * cw + 10, y + 40 + Math.floor(i / cols) * lh, fs, '#6e4b28', 'left'));
     } });
   }
-  const scr = G.screens.garden = {
-    invalidate() { st.lock = []; st.dirtyBed = st.dirtyBed.map(() => true); for (let i = 0; i < G.S.beds.length; i++) st.dirtyBed[i] = true; G.dirty = true; },
+  const spiritVisits = [];
+  const scr = G.screens[screen] = {
+    spiritWork(b,k,act){
+      if(crop&&!Expansion09.accessible(group,b,k))return false;
+      const cell=player().beds[b]?.[k];
+      if(!cell||actionFor(cell)!==act)return false;
+      if(act==='water')waterOne(b,k,true);
+      else if(act==='till')cell.s='tilled';
+      else return false;
+      spiritVisits[b]={k,until:Date.now()+1300};
+      st.dirtyBed[b]=true;G.dirty=true;return true;
+    },
+    invalidate() { st.lock = []; st.dirtyBed = st.dirtyBed.map(() => true); for (let i = 0; i < player().beds.length; i++) st.dirtyBed[i] = true; G.dirty = true; },
     onMode() { st.scroll = 0; st.page = 0; st.anim = null; st.cache = []; st.layer = null; st.fairy = null; this.invalidate(); },
-    busy: () => !!st.anim || st.fx.length > 0 || !!st.fairy || (Date.now() >= G.S.fairyAt && !G.popup),
+    busy: () => spiritVisits.some(v => v && v.until > Date.now()) || !!st.anim || st.fx.length > 0 || !!st.fairy || (!crop && Date.now() >= G.S.fairyAt && !G.popup),
     draw() {
       stepAnim();
       const W = cfg().bedW, H = bedH();
-      for (let i = 0; i < G.S.beds.length; i++) {
+      for (let i = 0; i < player().beds.length; i++) {
         const x = bedX(i); if (x > G.L.W || x + W < 0) continue;
         if (st.dirtyBed[i] !== false || !st.cache[i]) renderBed(i);
       }
       const stage = gardenStage();
-      cachedLayer('garden', `${st.ver}|${st.scroll}|${G.img[`bg_garden_${G.mode}${stage ? '_' + stage : ''}`] ? 1 : 0}|${decorKey()}|${stage}`, () => {   // 배경 + 화단: 바뀔 때만 다시 그림
-        const bg = G.img[`bg_garden_${G.mode}${stage ? '_' + stage : ''}`] || G.img[`bg_garden_${G.mode}`];
-        if (bg) ctx.drawImage(bg, 0, 0, G.L.W, G.L.H); else { ctx.fillStyle = '#8cc063'; ctx.fillRect(0, 0, G.L.W, G.L.H); }
-        drawDecor('garden');
+      cachedLayer(screen, `${st.ver}|${st.scroll}|${G.img[`bg_garden_${G.mode}${stage ? '_' + stage : ''}`] ? 1 : 0}|${decorKey()}|${stage}`, () => {   // 배경 + 화단: 바뀔 때만 다시 그림
+        const bg = crop && Farm03.art(group+'Garden') || G.img[`bg_garden_${G.mode}${stage ? '_' + stage : ''}`] || G.img[`bg_garden_${G.mode}`];
+        if (bg) { if(crop) Farm03.renderCover(ctx,bg,G.L.W,G.L.H); else ctx.drawImage(bg,0,0,G.L.W,G.L.H); } else { ctx.fillStyle = '#8cc063'; ctx.fillRect(0, 0, G.L.W, G.L.H); }
+        if(!crop) drawDecor('garden');
         if (G.mode === 'pad') {          // 왼쪽으로 밀린 화단은 꽃 장식과 안 겹치게 잘리고, 잘린 면은 흐려짐
           const gh = H + 90;
           if (!st.layer || st.layer.height !== gh) { st.layer = document.createElement('canvas'); st.layer.width = G.L.W; st.layer.height = gh; }
@@ -295,11 +354,11 @@
         }
       });
       // 물 준 칸: 남은 시간 작은 표시
-      for (let i = 0; i < G.S.beds.length; i++) G.S.beds[i].forEach((c, k) => {
+      for (let i = 0; i < player().beds.length; i++) player().beds[i].forEach((c, k) => {
         if (!c.wet || !c.until) return;
         const [x, y, w] = cellRect(i, k); if (x > G.L.W || x + w < 0 || (G.mode === 'pad' && x < cfg().fadeTo)) return;
         const left = c.until - G.now;
-        const p = 1 - left / (c.dur || FD(c.f).grow[c.s === 'seed' ? 0 : 1] * MIN);
+        const p = 1 - left / (c.dur || specimen(c.f).grow[c.s === 'seed' ? 0 : 1] * MIN);
         ctx.beginPath(); ctx.arc(x + w - 14, y + 16, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, p)));
         ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(210,240,255,.95)'; ctx.stroke();
       });
@@ -310,6 +369,7 @@
           ctx.fillStyle = k === cur ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.5)'; ctx.fill();
         }
       }
+      if(!crop) {
       // 그림 속 게시판·우체통: 눌러도 열림. 할 일이 있으면 빨간 표시
       for (const [r, n] of [[G.L.board, G.S.orders.filter(canDeliver).length], [G.L.mailbox, G.S.mails.filter(m => !m.read).length]]) {
         if (!n) continue;
@@ -328,16 +388,27 @@
           else text(String(n), cx + cw * .7, cy + 2, fs, 'rgba(255,245,220,.6)', 'center', true); });
       }
       if (G.S.owned.p_n5 && G.img.prop_n5) { const r = birdRect(); ctx.drawImage(G.img.prop_n5, r[0], r[1] + Math.sin(Date.now() / 600) * 3, r[2], r[3]); }   // 게시판 위 노란 새
+      }
       drawTopInfo();
+      if(crop) text(player().trial?Farm03.name[group]+' 시험밭':Farm03.title[group],G.L.W*.48,G.L.H*.112,G.mode==='pad'?52:66,'#fff9e2','center',true);
       drawFx();
-      fairyStep(); drawFairy();
+      if(G.S.expansion09?.house)for(const spirit of MoonExpansion.data().spirits){
+        if((spirit.workScreen||'garden')!==screen)continue;
+        const visit=spiritVisits[spirit.bed], art=Farm03.art('spirits');
+        if(!visit||visit.until<=G.now||!art)continue;
+        const [x,y,w]=cellRect(spirit.bed,visit.k);
+        if(x<Math.max(0,cfg().fadeTo||0)||x>G.L.W-w)continue;
+        const type=Expansion09.spiritType(spirit), row=type==='earth'?1:0;
+        ctx.drawImage(art,(spirit.care?.level||0)*art.width/3,row*art.height/3,art.width/3,art.height/3,x+w*.15,y-w*.48,w*.7,w*.7);
+      }
+      if(!crop) { fairyStep(); drawFairy(); }
     },
-    fairyHit: p => !!st.fairy && !st.fairy.caught && Math.hypot(p.x - st.fairy.x, p.y - st.fairy.y) < 130,
+    fairyHit: p => !crop && !!st.fairy && !st.fairy.caught && Math.hypot(p.x - st.fairy.x, p.y - st.fairy.y) < 130,
     fairyTap() {
       const f = st.fairy; if (!f || f.caught) return;
       f.caught = Date.now(); f.leaving = false; G.S.fairyAt = nextFairyTime();
       let n = 0;
-      for (const bed of G.S.beds) for (const c of bed) if (c.wet && c.until) { c.until -= RULES.fairySkipMin * MIN; n++; }
+      for (const bed of player().beds) for (const c of bed) if (c.wet && c.until) { c.until -= RULES.fairySkipMin * MIN; n++; }
       floatText('반짝!', f.x, f.y - 40, '#fff6b0');
       const gem = Math.random() < RULES.fairyGemChance; if (gem) G.S.gems++;
       const mm = Math.random() < .2 ? giveMat(null, 1) : '';
@@ -347,12 +418,12 @@
     down(p) {
       if (st.anim) { st.anim = null; }
       const h = hitCell(p);
-      if (h && !canSwipe(actionFor(G.S.beds[h.b][h.k]))) {                       // 처음엔 한 칸씩 누르기. 끌어도 화단은 안 움직임(오터치 방지)
-        st.drag = { kind: 'cellTap', act: actionFor(G.S.beds[h.b][h.k]), first: h, sx: p.x, sScroll: st.scroll };
+      if (h && !canSwipe(actionFor(player().beds[h.b][h.k]))) {                       // 처음엔 한 칸씩 누르기. 끌어도 화단은 안 움직임(오터치 방지)
+        st.drag = { kind: 'cellTap', act: actionFor(player().beds[h.b][h.k]), first: h, sx: p.x, sScroll: st.scroll };
       } else if (h) {
-        const act = actionFor(G.S.beds[h.b][h.k]);
+        const act = actionFor(player().beds[h.b][h.k]);
         st.drag = { kind: 'cell', act, first: h, done: new Set(), sx: p.x, sScroll: st.scroll };
-        if (act !== 'info' && !(act === 'plant' && seedN(G.S.cur) <= 0)) {
+        if (act !== 'info' && !(act === 'plant' && seedCount(player().cur) <= 0)) {
           if (apply(h.b, h.k, act)) st.drag.done.add(h.b * 16 + h.k);
         }
       } else if (p.y < G.L.bottom.y) st.drag = { kind: 'scroll', sx: p.x, sScroll: st.scroll, p0: p };   // 화단 밖(위·아래·테두리)을 끌면 화단이 움직임
@@ -366,23 +437,23 @@
         if (s < 0) s *= .35; if (s > m) s = m + (s - m) * .35;
         st.scroll = s; G.dirty = true; return;
       }
-      if (d.act === 'info' || d.act === 'plant' && seedN(G.S.cur) <= 0) return;
+      if (d.act === 'info' || d.act === 'plant' && seedCount(player().cur) <= 0) return;
       const h = hitCell(p); if (!h) return;
       const key = h.b * 16 + h.k; if (d.done.has(key)) return;
       if (apply(h.b, h.k, d.act)) d.done.add(key);
-      if (d.act === 'plant' && seedN(G.S.cur) <= 0) toast(`${FD(G.S.cur).name} 씨앗을 다 썼어요`);
+      if (d.act === 'plant' && seedCount(player().cur) <= 0) toast(`${specimen(player().cur).name} 씨앗을 다 썼어요`);
     },
     up(p, tap) {
       const d = st.drag; st.drag = null; if (!d) return;
       if (d.kind === 'scroll' && tap) {            // 끌지 않고 톡 누른 게시판·우체통
-        if (G.S.owned.p_n5 && inRect(p, birdRect())) return openOrders();
-        if (inRect(p, G.L.board)) { animateTo(Math.max(0, Math.min(maxScroll(), st.scroll))); return openOrders(); }
-        if (inRect(p, G.L.mailbox)) { animateTo(Math.max(0, Math.min(maxScroll(), st.scroll))); return openMail(); }
-        for (let i = G.S.beds.length; i < total(); i++) {       // 잠긴 화단을 톡
+        if (!crop && (G.S.owned.p_n5 && inRect(p, birdRect()))) return openOrders();
+        if (!crop && (inRect(p, G.L.board))) { animateTo(Math.max(0, Math.min(maxScroll(), st.scroll))); return openOrders(); }
+        if (!crop && (inRect(p, G.L.mailbox))) { animateTo(Math.max(0, Math.min(maxScroll(), st.scroll))); return openMail(); }
+        for (let i = player().beds.length; i < total(); i++) {       // 잠긴 화단을 톡
           if (!inRect(p, [bedX(i), cfg().y, cfg().bedW, bedH()])) continue;
           const ml = G.S.mails.find(m => m.id === 'bed' + (i + 1));
           if (ml) return openMail();
-          return toast(i === G.S.beds.length ? `${i + 1}번째 화단 · ${bedPrice(i)}골드 · 돈이 모이면 편지가 와요` : '앞의 화단을 먼저 열어야 해요');
+          return toast(i === player().beds.length ? `${i + 1}번째 화단 · ${bedPrice(i)}골드 · 돈이 모이면 편지가 와요` : '앞의 화단을 먼저 열어야 해요');
         }
       }
       if (d.kind === 'scroll') {
@@ -395,42 +466,51 @@
         return;
       }
       if (!tap) return;
+      if(crop&&d.first&&!Expansion09.accessible(group,d.first.b,d.first.k)){
+        Expansion09.explain('소연',['시험밭에서는 두 칸을 써 볼 수 있어요. 내 밭을 열려면 마을 씨앗 가게의 도구·화단에서 사면 돼요.']);
+        return;
+      }
       if (d.kind === 'cellTap') {
-        const ok = d.act !== 'info' && !(d.act === 'plant' && seedN(G.S.cur) <= 0) && apply(d.first.b, d.first.k, d.act);
+        const ok = d.act !== 'info' && !(d.act === 'plant' && seedCount(player().cur) <= 0) && apply(d.first.b, d.first.k, d.act);
         if (ok) return;
         d.done = new Set();
       }
-      const cell = G.S.beds[d.first.b][d.first.k];
+      const cell = player().beds[d.first.b][d.first.k];
       if (d.act === 'info') {
-        const f = FD(cell.f);
+        const f = specimen(cell.f);
         toast(`${f.name} ${cell.s === 'seed' ? '씨앗' : '싹'} · ${fmtLeft(cell.until - Date.now())} 남음`);
       } else if (d.act === 'plant' && d.done.size === 0) {
-        toast(`${FD(G.S.cur).name} 씨앗이 없어요`); openSeedPicker();
+        toast(`${specimen(player().cur).name} 씨앗이 없어요`); picker();
       }
     },
     buttonOpt(id) {
       if (id === 'seed') {
-        const f = FD(G.S.cur);
-        return { label: `${f.name} ${seedN(f.id)}` };
+        const f = specimen(player().cur);
+        return { label: `${f.name} ${seedCount(f.id)}` };
       }
       if (id === 'orders') return { badge: G.S.orders.filter(canDeliver).length || 0 };
       if (id === 'shop') return {};
       return {};
     },
     onButton(id) {
-      if (id === 'seed') openSeedPicker();
+      if (id === 'seed') picker();
       if (id === 'inventory') openInventory();
     },
   };
-})();
+}
+installFarmGarden();
+installFarmGarden('fruit');
+installFarmGarden('herb');
 
 /* ---------- 씨앗 고르기 ---------- */
-function openSeedPicker() {
+function openSeedPicker(group) {
+  const crop=!!group;
+  const player=()=>crop?Farm03.data(group):G.S;
   openPopup({
     title: '지금 심을 씨앗',
     draw(r) {
       const pad = G.mode === 'pad', cols = pad ? 3 : 2, gap = 24, ch = pad ? 288 : 504;
-      const items = FLOWERS.slice(0, openKinds()).concat(SPECIALS.filter(s => (G.S.sseeds || {})[s.id] > 0).map(s => ({ id: s.id, name: s.name })))
+      const items = crop ? Farm03.catalogs[group] : FLOWERS.slice(0, openKinds()).concat(SPECIALS.filter(s => (G.S.sseeds || {})[s.id] > 0).map(s => ({ id: s.id, name: s.name })))
         .concat(FLOWERS.slice(openKinds()).map(f => ({ id: f.id, name: f.name, locked: true })));   // 아직 안 열린 꽃은 흐리게 보여 주고, 누르면 여는 법을 알려 줌
       const rows = Math.ceil(items.length / cols);
       this.btns = [];
@@ -448,15 +528,15 @@ function openSeedPicker() {
           if (lh) this.btns.push({ rect: lh, fn: () => toast(`${f.name}은(는) 화단이 ${need}개가 되면 열려요. 상점 「정원」 칸에서 화단을 살 수 있어요.`, 3800) });
           return;
         }
-        const n = seedN(f.id), sel = G.S.cur === f.id;
+        const n = crop ? player().seeds[f.id]||0 : seedN(f.id), sel = player().cur === f.id;
         card(rc, sel);
         const s = Math.min(rc[2], rc[3]) * .5;
         if (SPECIAL[f.id]) drawHalo(rc[0] + rc[2] / 2, rc[1] + rc[3] * .38, s * .8, SPECIAL[f.id].hue);
-        imgFit(G.img[`flower_${baseId(f.id)}_bloom`], rc[0] + rc[2] / 2, rc[1] + rc[3] * .38, s);
+        imgFit(crop ? Farm03.cropArt(f.id,'bloom') : G.img[`flower_${baseId(f.id)}_bloom`], rc[0] + rc[2] / 2, rc[1] + rc[3] * .38, s);
         text(`${f.name}`, rc[0] + rc[2] / 2, rc[1] + rc[3] * .75, 44, '#6e4b28', 'center');
         text(`씨앗 ${n}개`, rc[0] + rc[2] / 2, rc[1] + rc[3] * .9, 34, n ? '#8a6a44' : '#b9a58b', 'center', false, 500);
         const hit = scrollHit(this, r, rc);
-        if (hit) this.btns.push({ rect: hit, fn: () => { G.S.cur = f.id; save(); G.popup = null; if (!n) toast(`${f.name} 씨앗은 온실에서 만들 수 있어요`); } });
+        if (hit) this.btns.push({ rect: hit, fn: () => { player().cur = f.id; save(); G.popup = null; if (!n) toast(`${f.name} 씨앗은 온실에서 만들 수 있어요`); } });
       });
       scrollEnd(this, r);
     },

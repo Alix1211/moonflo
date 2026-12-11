@@ -57,8 +57,11 @@ function removeProp(id) {
     const nm = tabs()[st.tab], out = [];
     const prop = place => PROPS.filter(p => !p.gem && p.place === place && shopOf(p.id) === st.shop).map(p => ({ kind: 'prop', id: p.id, name: p.name, cost: p.cost, img: 'prop_' + p.id }));
     const mails = kinds => SHOP_MAILS.filter(m => kinds.includes(m.item.kind)).map(m => ({ kind: 'mail', id: m.id, name: m.item.name, cost: m.cost, req: m.requires, img: IMG[m.id], k: m.item.kind, v: m.item.v || 0 }));
-    if (nm === '도구·화단') return mails(['bed', 'can', 'glove']);
-    if (nm === '씨앗 교환') return swapOpen().map(f => ({ kind: 'swap', id: f.id, name: f.name + ' 씨앗', img: `flower_${f.id}_seed`, sub: `가진 ${G.S.seeds[f.id] || 0}개` }));
+    if (nm === '도구·화단') return mails(['bed','can','glove']).concat(['fruit','herb'].filter(g=>Expansion09.unlocked(g)&&Farm03.data(g).beds.length<5).map(g=>({kind:'exBed',id:g,name:Farm03.title[g]+' '+(Farm03.data(g).trial?1:Farm03.data(g).beds.length+1)+'번',cost:Expansion09.bedPrice(g),img:'icon_'+g+'Farm'})));
+    if(nm==='정원'&&st.shop==='general'&&Expansion09.ready('spiritHouse'))return [
+      {kind:'exHoney',id:'honey',name:'정령 꿀',cost:Expansion09.honeyPrice,img:'icon_spiritFeed',tag:'보유 '+Expansion09.state().honey+'병'},...prop('garden')
+    ];
+    if (nm === '씨앗 교환') return swapOpen().map(f => ({ kind: 'swap', id: f.id, name: f.name + ' 씨앗', img: `flower_${f.id}_seed`, sub: `가진 ${G.S.seeds[f.id] || 0}개` })).concat(['fruit','herb'].filter(Expansion09.unlocked).flatMap(g=>Farm03.catalogs[g].map(f=>({kind:'exSeed',id:f.id,name:f.name+' 씨앗 3개',cost:Expansion09.seedPrice(f.id),asset:Farm03.cropArt(f.id,'seed')}))));
     if (nm === '마법 소재') return MATS.map(m => ({ kind: 'mat', id: m.id, name: m.name, cost: MAT_PRICE[m.id], img: 'mat_' + m.id }));
     if (nm === '정원') return prop('garden');
     if (nm === '방') return prop('room');
@@ -93,7 +96,7 @@ function removeProp(id) {
   function drawCard(g, it, x, y, w, h) {
     const own = isOwned(it), lock = !!(it.req && !G.S.owned[it.req]);
     card([x, y, w, h], own);
-    const im = it.img && G.img[it.img], ib = [x + 24, y + 14, w - 48, h * (g.pad ? .33 : .38)];
+    const im = it.asset || (it.img && G.img[it.img]), ib = [x + 24, y + 14, w - 48, h * (g.pad ? .33 : .38)];
     if (im) { const k = Math.min(ib[2] / im.width, ib[3] / im.height); ctx.drawImage(im, ib[0] + (ib[2] - im.width * k) / 2, ib[1] + (ib[3] - im.height * k) / 2, im.width * k, im.height * k); }
     else if (it.tag) text(it.tag, x + w / 2, ib[1] + ib[3] / 2, 46, '#b89a72', 'center');
     if (it.kind === 'prop' && (PROP_EFFECT[it.id] || PROP_SPECIAL[it.id])) {                         // 소품 능력 표시
@@ -191,13 +194,19 @@ function removeProp(id) {
   function buyRefresh(it) {                                                    // 지금 납품할 수 없는 의뢰만 새 의뢰로 바꿈 (납품할 수 있는 것·오늘 받은 건수는 그대로)
     const S = G.S;
     if (S.gems < it.cost) { say('다이아가 조금 모자라요.', 3); toast('다이아가 모자라요'); return; }
-    const keep = S.orders.filter(canDeliver).length;
+    const keep = S.orders.filter(o=>WorkshopOrders10.isExpansion(o)||canDeliver(o)).length;
     if (keep >= S.orders.length) { say('바꿀 의뢰가 없어요. 납품할 수 있는 것뿐이에요.', 3); toast('바꿀 의뢰가 없어요'); return; }
-    S.gems -= it.cost; S.orders = S.orders.map(o => canDeliver(o) ? o : makeOrder()); save(); G.dirty = true;
+    S.gems -= it.cost; S.orders = S.orders.map(o => WorkshopOrders10.isExpansion(o) || canDeliver(o) ? o : makeOrder()); save(); G.dirty = true;
     say('새 의뢰로 바꿔 두었어요.', 2); toast(`의뢰 ${S.orders.length - keep}건을 새로 바꿨어요`);
   }
 
   function shopBuy(it) {
+    if(it.kind==='exHoney'||it.kind==='exBed'||it.kind==='exSeed'){
+      const bought=it.kind==='exHoney'?Expansion09.buyHoney():it.kind==='exBed'?Expansion09.buyBed(it.id):Expansion09.buySeeds(it.id);
+      if(bought)say(it.kind==='exHoney'?'꿀 한 병 챙겨 드렸어요. 정령의 집에서 먹여 주세요.':'준비해 두었어요.',1);
+      else say('지금은 살 수 없어요.',3);
+      return;
+    }
     if (isOwned(it) || it.soon) return;
     if (it.req && !G.S.owned[it.req]) return;
     if (G.S.coins < it.cost) { say('돈이 조금 모자라요.', 3); toast('돈이 모자라요'); return; }
@@ -265,7 +274,7 @@ function removeProp(id) {
     draw() {
       const g = geo(), S = G.S;
       const maxScroll = Math.max(0, st.contentH - g.list[3]); st.scroll = Math.min(Math.max(st.scroll, 0), maxScroll);
-      const key = [st.shop, st.tab, Math.round(st.scroll), S.coins, S.gems, Object.keys(S.owned).length, S.beds.length, S.can, S.glove, decorKey(), Object.values(S.seeds).join(','), Object.values(S.mats || {}).join(','), (S.matBuy && S.matBuy.day === todayKey() ? Object.values(S.matBuy.n).join(',') : ''), S.mails.filter(m => !m.read).length].join('|');
+      const key = [Expansion09.state().honey,Workshop05.state().step,Expansion09.ready('spiritHouse'),Farm03.epoch(),G.S.farm03?.fruit?.beds.length,G.S.farm03?.herb?.beds.length,G.S.farm03?.fruit?.trial,G.S.farm03?.herb?.trial,st.shop, st.tab, Math.round(st.scroll), S.coins, S.gems, Object.keys(S.owned).length, S.beds.length, S.can, S.glove, decorKey(), Object.values(S.seeds).join(','), Object.values(S.mats || {}).join(','), (S.matBuy && S.matBuy.day === todayKey() ? Object.values(S.matBuy.n).join(',') : ''), S.mails.filter(m => !m.read).length].join('|');
       cachedLayer('shop', key, () => {
         st.btns = []; st.list = g.list;
         ctx.fillStyle = '#e7cfa3'; ctx.fillRect(0, 0, G.L.W, G.L.H);

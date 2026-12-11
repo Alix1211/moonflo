@@ -43,34 +43,41 @@ const ORDER_LINES = [
 const orderLine = () => ORDER_LINES[Math.floor(Math.random() * ORDER_LINES.length)];
 const ordersMax = () => RULES.ordersPerDay;
 const orderGapMin = () => RULES.orderGapMin[Math.min(G.S.beds.length, RULES.orderGapMin.length) - 1];   // 화단이 늘수록 새 의뢰가 더 자주 옴
-function refreshOrders() {
-  const S = G.S, d = todayKey();
-  if (S.day !== d) { S.day = d; S.doneToday = 0; S.orders = []; S.nextOrderAt = 0; }
-  let add = false; const now = Date.now();
-  if (S.orderReset !== 1) {                         // 한 번만: 쌓여 있던 의뢰를 비우고 새로 채움 (납품한 건수·돈은 그대로)
-    S.orderReset = 1; S.orders = [];
-    while (S.orders.length < RULES.orderSlots && S.doneToday + S.orders.length < ordersMax()) S.orders.push(makeOrder());
-    S.nextOrderAt = now + orderGapMin() * MIN; add = true;
+function refreshOrders(){
+  const S=G.S, day=todayKey(), now=Date.now();
+  if(S.day!==day){S.day=day;S.doneToday=0;S.orders=[];S.nextOrderAt=0;}
+  let changed=false;
+  const flowers=()=>S.orders.filter(o=>!WorkshopOrders10.isExpansion(o)).length;
+  if(S.orderReset!==1){
+    S.orderReset=1;
+    S.orders=S.orders.filter(WorkshopOrders10.isExpansion);
+    while(flowers()<RULES.orderSlots&&S.doneToday+S.orders.length<ordersMax())S.orders.push(makeOrder());
+    S.nextOrderAt=now+orderGapMin()*MIN;changed=true;
   }
-  // 아직 안 열린 꽃이 필요한 예전 의뢰는 열린 꽃 의뢰로 바꿔 줌 (이미 그 꽃을 갖고 있어 납품할 수 있으면 그대로 둠)
-  const open = openKinds();
-  // 안 열렸거나 지금은 만들 수 없는 꽃을 요구하는 의뢰도 바꿔 줌 (이미 납품할 수 있거나, 씨앗·꽃·심어 둔 것이 있으면 그대로 둠)
-  S.orders = S.orders.map(o => {
-    const bad = Object.keys(o.need).some(id => FLOWERS.findIndex(f => f.id === id) >= open || !flowerMakeable(id));
-    if (!bad || canDeliver(o)) return o;
-    add = true; return makeOrder();
+  const open=openKinds();
+  S.orders=S.orders.flatMap(o=>{
+    if(WorkshopOrders10.isExpansion(o)){
+      if(WorkshopOrders10.shouldKeep(o))return [o];
+      changed=true;return [];
+    }
+    const possible=Object.keys(o.need).every(id=>FLOWERS.findIndex(f=>f.id===id)<open&&flowerMakeable(id));
+    if(possible||canDeliver(o))return [o];
+    changed=true;return [makeOrder()];
   });
-  // 의뢰는 쌓임: 자리를 비운 동안 지나간 시간만큼 (간격마다 1건씩) 게시판 칸이 찰 때까지 한꺼번에 들어옴
-  let t = S.nextOrderAt || now;
-  while (S.orders.length < RULES.orderSlots && S.doneToday + S.orders.length < ordersMax() && now >= t) { S.orders.push(makeOrder()); t += orderGapMin() * MIN; add = true; }
-  if (add || !S.nextOrderAt) S.nextOrderAt = t;
-  if (add) { save(); G.dirty = true; }
-  refreshSpecial(); refreshMagic(); maybeHintMail();
+  changed=WorkshopOrders10.refresh(now)||changed;
+  let next=S.nextOrderAt||now;
+  while(flowers()<RULES.orderSlots&&S.doneToday+S.orders.length<ordersMax()&&now>=next){
+    S.orders.push(makeOrder());next+=orderGapMin()*MIN;changed=true;
+  }
+  if(next!==S.nextOrderAt)S.nextOrderAt=next;
+  if(changed){save();G.dirty=true;}
+  refreshSpecial();refreshMagic();maybeHintMail();
 }
-function canDeliver(o) { for (const id in o.need) if ((G.S.flowers[id] || 0) < o.need[id]) return false; return true; }
+function canDeliver(o) { if(WorkshopOrders10.isExpansion(o))return WorkshopOrders10.ready(o); for (const id in o.need) if ((G.S.flowers[id] || 0) < o.need[id]) return false; return true; }
 function deliver(o) {
   if (!G.S.orders.includes(o) || !canDeliver(o)) return;   // 빠르게 여러 번 눌러도 한 번만 납품
-  for (const id in o.need) G.S.flowers[id] -= o.need[id];
+  if(WorkshopOrders10.isExpansion(o))WorkshopOrders10.record(o);
+  else for (const id in o.need) G.S.flowers[id] -= o.need[id];
   const cb = Math.round(o.coins * bonus('coin')); if (cb) toast(`소품 덕분에 돈 +${cb}`);
   G.S.coins += o.coins + cb; G.S.doneToday++; G.S.stats.orders = (G.S.stats.orders || 0) + 1;
   const mis = (G.S.mission = G.S.mission && G.S.mission.day === G.S.day ? G.S.mission : { day: G.S.day, done: false });
@@ -78,7 +85,7 @@ function deliver(o) {
   G.S.orders = G.S.orders.filter(x => x !== o);
   const mm = Math.random() < .12 ? giveMat(null, 1) : '';
   refreshOrders(); save(); toast(`납품 완료! 돈 +${o.coins}${mm}`);
-  if (typeof buddyReact === 'function') buddyReact('꽃 배달 다녀왔어요!', 'po_basket'); else if (typeof buddyCheer === 'function') buddyCheer();
+  if (typeof buddyReact === 'function') buddyReact(WorkshopOrders10.isExpansion(o)?'주문한 물건을 보냈어요!':'꽃 배달 다녀왔어요!', 'po_basket'); else if (typeof buddyCheer === 'function') buddyCheer();
 }
 function openOrders() {
   refreshOrders();
@@ -107,6 +114,18 @@ function openOrders() {
         if (!o.say) o.say = orderLine();
         const ls = G.mode === 'pad' ? 26 : 28; text(o.say, x + 30, y + ls * .95, ls, '#8a6a44', 'left', false, 500);
         const pdm = G.mode === 'pad', s = pdm ? Math.min(h * .6, 100) : Math.min(h * .52, 110);
+        if(o.products){
+          const available=MoonExpansion.data().products;
+          const fs=pdm?29:34;
+          o.products.forEach(([id,n],i)=>{
+            const have=available[id]||0;
+            text(MoonExpansion.recipes[id].label+' '+Math.min(have,n)+'/'+n,x+30,y+h*.36+i*fs,fs,have>=n?'#4f7d2c':'#8a6a44');
+          });
+        }
+        if(o.harvests){
+          const [id,n]=o.harvests[0], have=Workshop05.cropStock(id)[id]||0;
+          text(Farm03.all[id].name+' '+Math.min(have,n)+'/'+n,x+30,y+h*.53,pdm?29:34,have>=n?'#4f7d2c':'#8a6a44');
+        }
         for (const id in o.need) {
           const have = G.S.flowers[id], lab = `${FLOWER[id].name} ${G.S.owned.p_n5 ? have : Math.min(have, o.need[id])}/${o.need[id]}`, col = have >= o.need[id] ? '#4f7d2c' : '#8a6a44';
           if (pdm) {                                   // 패드: 그림 오른쪽에 이름 (세로 공간이 좁아서)
@@ -118,7 +137,8 @@ function openOrders() {
           }
         }
         drawCoin(x + w - 350, y + h / 2, 22); text(`+${o.coins}`, x + w - 318, y + h / 2 + 2, 42, '#b07a12');
-        if (o.tag) text(o.tag, x + w - 225, y + ls * .95, ls, '#c0522c', 'right', false, 700);        // 큰 주문 / 모둠 주문 표시
+        const orderTag=o.harvests?'원물':o.workshopSlot==='large'?'묶음':o.tag;
+        if (orderTag) text(orderTag, x + w - 225, y + ls * .95, ls, '#c0522c', 'right', false, 700);        // 큰 주문 / 모둠 주문 표시
         const br = [x + w - 200, y + h / 2 - 60, 170, 120];
         button(br, '납품', { disabled: !ok, size: 42 });
         const hit = scrollHit(this, r, br); if (hit) this.btns.push({ rect: hit, disabled: !ok, fn: () => deliver(o) });

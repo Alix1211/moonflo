@@ -1,25 +1,31 @@
 // 문선농장 — 온실: 7×7 꽃 유리칩 맞추기 → 씨앗포인트, 특수블록 → 연구포인트
 'use strict';
-(() => {
+function installMoonMatch(group) {
+  const farmMode=!!group;
+  const sourceFlowers = () => FLOWERS;
+  const flowers = () => farmMode ? Farm03.catalogs[group] : sourceFlowers();
+  const player = () => farmMode ? Farm03.data(group) : G.S;
+  const COST = () => farmMode ? 20 : seedCost();
+  const matchAsset = f => farmMode ? Farm03.art(f.id+'Tile') : G.img['block_' + f.id];
   const N = 7;
   /* 퍼즐판 꽃 종류는 늘 matchKinds(6)종. 밭을 사서 열린 꽃(7번째 꽃부터)은 항상 판에 나오고,
      그 수만큼 처음 6종 중에서 무작위로 빠짐 → 난이도는 그대로. 게시판 의뢰가 요구하는 처음 꽃은 우선 남김 */
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const range = (a, b) => Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i);
-  const neededIdx = () => { const s = new Set(); for (const o of (G.S.orders || [])) for (const id in o.need) { const i = FLOWERS.findIndex(f => f.id === id); if (i >= 0 && i < openKinds()) s.add(i); } return [...s]; };
+  const neededIdx = () => { const s = new Set(); for (const o of (G.S.orders || [])) for (const id in o.need) { const i = flowers().findIndex(f => f.id === id); if (i >= 0 && i < openKinds()) s.add(i); } return [...s]; };
   function pickKinds() {                              // 의뢰에 필요한 꽃 먼저, 나머지는 열린 꽃 전체에서 무작위
     const base = RULES.matchKinds, open = openKinds(), nd = shuffle(neededIdx()).slice(0, base);
     const rest = shuffle(range(0, open).filter(i => !nd.includes(i)));
     return nd.concat(rest).slice(0, Math.min(base, open)).sort((x, y) => x - y);
   }
   const kinds = () => {
-    const S = G.S, open = openKinds();
+    const S = player(), open = farmMode ? flowers().length : openKinds();
     if (!S.kinds || S.kinds.length !== Math.min(RULES.matchKinds, open) || S.kinds.some(i => i >= open) || S.kindsOpen !== open) newKinds();
     return S.kinds;
   };
   const rk = () => kinds()[Math.floor(Math.random() * kinds().length)];
-  const newKinds = () => { G.S.kinds = pickKinds(); G.S.kindsOpen = openKinds(); };       // 새로 섞을 때: 열린 새 꽃은 꼭 들어가고, 처음 꽃은 무작위
-  const st = { g: null, sel: null, press: null, anim: null, hint: null, bg: null, bgMode: '' }; G._gh = { st, trySwap, kinds, newKinds, tile: (t, sp) => tile(t, sp) };
+  const newKinds = () => { player().kinds = farmMode ? range(0, flowers().length) : pickKinds(); player().kindsOpen = farmMode ? flowers().length : openKinds(); };       // 새로 섞을 때: 열린 새 꽃은 꼭 들어가고, 처음 꽃은 무작위
+  const st = { g: null, sel: null, press: null, anim: null, hint: null, bg: null, bgMode: '' }; if (!farmMode) G._gh = { st, trySwap, kinds, newKinds, tile: (t, sp) => tile(t, sp) };
   let uid = 1;
   // 테스트용: 새로 생기는 칩 중 이 비율만큼 특수탄으로 나옴 (테스트 끝나면 0으로)
   const TEST_SP = 0, SPS = ['row', 'col', 'wideRow', 'wideCol', 'bomb'];
@@ -47,16 +53,16 @@
     return g;
   }
   function loadBoard() {
-    const b = G.S.board;
+    const b = player().board;
     if (b && b.length === N * N) {
       st.g = []; for (let r = 0; r < N; r++) st.g.push(b.slice(r * N, r * N + N).map(v => tile(v[0], v[1] || null)));
       if (findRuns().length || (TEST_SP && st.g.flat().filter(x => x.sp).length < 5)) st.g = fresh();
     } else st.g = fresh();
-    if (G.S.kindsDay !== todayKey()) { G.S.kindsDay = todayKey(); if (G.S.kindsDay0) { newKinds(); st.g = fresh(); } G.S.kindsDay0 = 1; }
+    if (!farmMode && player().kindsDay !== todayKey()) { player().kindsDay = todayKey(); if (player().kindsDay0) { newKinds(); st.g = fresh(); } player().kindsDay0 = 1; }
     if (!hasMove()) st.g = fresh();
     storeBoard();
   }
-  function storeBoard() { G.S.board = st.g.flat().map(x => x.sp ? [x.t, x.sp] : [x.t]); save(); }
+  function storeBoard() { player().board = st.g.flat().map(x => x.sp ? [x.t, x.sp] : [x.t]); save(); }
 
   /* ---- 맞춤 찾기 ---- */
   function findRuns(g = st.g) {
@@ -211,7 +217,7 @@
       if (!x || !x.sp || fired.has(k)) continue;
       if (made.some(m => m.k === k) && !x.sp) continue;
       fired.add(k); research += RULES.specialResearch;
-      const col = FLOWERS[x.t].color;
+      const col = flowers()[x.t].color;
       if (x.sp === 'row') beam(r, c, 'h', cellSize() * .9, col);
       if (x.sp === 'col') beam(r, c, 'v', cellSize() * .9, col);
       if (x.sp === 'wideRow') beam(r, c, 'h', cellSize() * 2.8, col);
@@ -229,16 +235,16 @@
     // 포인트
     st.combo = (st.combo || 0) + 1;                                   // 연속으로 터질수록 점수 배수
     const mult = Math.min(st.combo, RULES.comboMax);
-    for (const k of clear) { const [r, c] = k.split(',').map(Number); const f = FLOWERS[st.g[r][c].t].id; G.S.pts[f] += mult + (Math.random() < bonus('pts') ? 1 : 0); }
+    for (const k of clear) { const [r, c] = k.split(',').map(Number); const f = flowers()[st.g[r][c].t].id; player().pts[f] += mult + (Math.random() < bonus('pts') ? 1 : 0); }
     if (fired.size) SFX.both('special'); else SFX.play('pop', st.combo);
     if (st.combo >= 2) { SFX.play('combo', st.combo, 30); SFX.vib('combo', st.combo); }
     if (st.combo >= 2 && typeof buddyCombo === 'function') buddyCombo(st.combo);
     if (st.combo >= 2) floatText(`${st.combo}콤보! ×${mult}`, board()[0] + board()[2] / 2, board()[1] + board()[3] / 2, '#fff2a8');
-    G.S.research += research;
+    if (!farmMode) player().research += research;
     const [bx, by, bw] = board();
-    if (research) floatText(`연구 +${research}`, bx + bw / 2, by + 80, '#e6ffd0');
+    if (!farmMode && research) floatText(`연구 +${research}`, bx + bw / 2, by + 80, '#e6ffd0');
     const many = clear.size > 14 ? 4 : clear.size > 7 ? 6 : 9;
-    for (const k of clear) { const [r, c] = k.split(',').map(Number), x = st.g[r][c]; burst(r, c, FLOWERS[x.t].color, x.sp ? many + 6 : many, x.sp ? 1.5 : 1); }
+    for (const k of clear) { const [r, c] = k.split(',').map(Number), x = st.g[r][c]; burst(r, c, flowers()[x.t].color, x.sp ? many + 6 : many, x.sp ? 1.5 : 1); }
     st.anim = { kind: 'clear', t0: Date.now(), dur: 260, clear, fn: () => {
       for (const k of clear) { const [r, c] = k.split(',').map(Number); st.g[r][c] = null; }
       for (const m of made) { const x = st.g[m.at[0]][m.at[1]] || tile(m.t); x.sp = m.sp; x.t = m.t; st.g[m.at[0]][m.at[1]] = x; }
@@ -277,6 +283,10 @@
   }
   function makeBg() {
     const c = document.createElement('canvas'); c.width = G.L.W; c.height = G.L.H; const x = c.getContext('2d');
+    if(farmMode&&Farm03.renderCover(x,Farm03.art(group+'Glass'),c.width,c.height)) {
+      st.bg=c;st.bgMode=G.mode;st.bgKey=JSON.stringify(bgStage());st.epoch=Farm03.epoch();return;
+    }
+    if(farmMode) st.epoch=Farm03.epoch();
     const sfx = s => G.img[`bg_gh_${G.mode}${s ? '_' + s : ''}`], stg = bgStage(), A = sfx(stg.a), B = sfx(stg.b);
     if (A) {
       if (G.mode === 'pad') {                       // 새 그림은 꽃이 많아 정신없어서: 살짝 흐리게 + 옅은 막으로 눌러 줌(낮·밤 모두)
@@ -370,53 +380,57 @@
     ctx.fillStyle = color; softShadow(size, () => ctx.fillText(str, x, y));
   }
   const gaugeRects = () => {
-    const pad = G.mode === 'pad', [x, y, w, h] = G.L.gh.gauges, n = FLOWERS.length;
+    const pad = G.mode === 'pad', [x, y, w, h] = G.L.gh.gauges, n = flowers().length;
     const cols = pad ? 4 : 5, rows = Math.max(1, Math.ceil(n / cols)), gap = pad ? 14 : 12;
     const cw = (w - gap * (cols - 1)) / cols, ch = Math.min(cw * 1.08, (h - gap * (rows - 1)) / rows);
-    return FLOWERS.map((_, i) => [x + (i % cols) * (cw + gap), y + Math.floor(i / cols) * (ch + gap), cw, ch]);
+    return flowers().map((_, i) => [x + (i % cols) * (cw + gap), y + Math.floor(i / cols) * (ch + gap), cw, ch]);
   };
-  const canMake = i => Math.floor(G.S.pts[FLOWERS[i].id] / seedCost());
+  const canMake = i => Math.floor(player().pts[flowers()[i].id] / COST());
   function makeSeed(i) {
-    const f = FLOWERS[i]; if (canMake(i) < 1) return false;
-    G.S.pts[f.id] -= seedCost(); G.S.seeds[f.id]++; save(); G.dirty = true;
+    const f = flowers()[i]; if (canMake(i) < 1) return false;
+    player().pts[f.id] -= COST(); player().seeds[f.id]++; save(); G.dirty = true;
     if (typeof buddyCheer === 'function') buddyCheer();
     const rc = gaugeRects()[i]; floatText(`${f.name} 씨앗 +1`, rc[0] + rc[2] / 2, rc[1], '#fff6b0'); return true;
   }
   function makeAll() {
-    let n = 0; for (let i = 0; i < FLOWERS.length; i++) while (makeSeed(i)) n++;
+    let n = 0; for (let i = 0; i < flowers().length; i++) while (makeSeed(i)) n++;
     if (n) toast(`씨앗 ${n}개를 만들었어요`); return n;
   }
   function drawGauges() {
     const [x, y, w, h] = G.L.gh.gauges, pad = G.mode === 'pad', now = Date.now();
     gaugeRects().forEach((rc, i) => {
-      const f = FLOWERS[i], p = G.S.pts[f.id], can = canMake(i);
+      const f = flowers()[i], p = player().pts[f.id], can = canMake(i);
       if (can) { rrect(rc[0] - 6, rc[1] - 2, rc[2] + 12, rc[3] + 4, 22); ctx.fillStyle = 'rgba(255,240,160,.44)'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,236,140,.95)'; ctx.stroke(); }
-      const k = Math.min(1, rc[3] / 150), s = Math.min(rc[2] * .7, rc[3] * .5); imgFit(G.img[`block_${f.id}`], rc[0] + rc[2] / 2, rc[1] + rc[3] * (.26 + (1 - k) * .04), s);
+      const k = Math.min(1, rc[3] / 150), s = Math.min(rc[2] * .7, rc[3] * .5); imgFit(matchAsset(f), rc[0] + rc[2] / 2, rc[1] + rc[3] * (.26 + (1 - k) * .04), s);
       otext(f.name, rc[0] + rc[2] / 2, rc[1] + rc[3] * .64, Math.round((pad ? 30 : 28) * Math.max(.8, k)), '#fff');
-      otext(can ? `씨앗 ${can}개` : `${p % seedCost()}/${seedCost()}`, rc[0] + rc[2] / 2, rc[1] + rc[3] * .87, Math.round((pad ? 34 : 32) * Math.max(.8, k)), can ? '#fff2a8' : '#f4fbe9');
+      otext(can ? `씨앗 ${can}개` : `${p % COST()}/${COST()}`, rc[0] + rc[2] / 2, rc[1] + rc[3] * .87, Math.round((pad ? 34 : 32) * Math.max(.8, k)), can ? '#fff2a8' : '#f4fbe9');
     });
-    const total = FLOWERS.reduce((a, _, i) => a + canMake(i), 0);
+    const total = flowers().reduce((a, _, i) => a + canMake(i), 0);
     button(G.L.gh.makeAll, total ? `모두 만들기 (${total})` : '모두 만들기', { disabled: !total, size: pad ? 44 : 46, pressed: G.pressBtn === 'all' });
   }
 
-  const scr = G.screens.greenhouse = {
-    onEnter() { newKinds(); if (!st.g) loadBoard(); },      // 들어올 때마다 처음 꽃 자리를 새로 뽑음 (새로 열린 꽃은 항상, 깔린 칩은 그대로)
+  const scr = G.screens[farmMode ? group+'Glass' : 'greenhouse'] = {
+    onEnter() { newKinds(); if (!st.g) { st.anim = st.press = st.sel = st.hint = null; st.fx = []; loadBoard(); } },      // 들어올 때마다 처음 꽃 자리를 새로 뽑음 (새로 열린 꽃은 항상, 깔린 칩은 그대로)
     onMode() { st.bg = null; },
     busy: () => !!st.anim || st.fx.length > 0 || !!st.hint || !!st.sel,
     slow: () => !!(st.g && st.g.some(r => r.some(x => x && x.sp))),      // 가만히 있을 때 특수탄 반짝임만: 초당 10번
     draw() {
       if (!st.g) loadBoard();
       stepAnim();
-      if (!st.bg || st.bgMode !== G.mode || st.bgKey !== JSON.stringify(bgStage())) makeBg();
+      if (!st.bg || st.bgMode !== G.mode || st.bgKey !== JSON.stringify(bgStage()) || (farmMode&&st.epoch!==Farm03.epoch())) makeBg();
       const ev = typeof nextEvent === 'function' ? nextEvent() : null, S = G.S;
       const key = [JSON.stringify(bgStage()), Math.floor(G.now / 60000), G.savedAt, S.coins, S.gems, S.research, JSON.stringify(S.pts), G.pressBtn === 'all', ev ? ev.time + ev.title : '', decorKey()].join('|');
-      cachedLayer('gh', key, () => {          // 배경·시계·게이지·판과 칸 바탕: 바뀔 때만 다시 그림
+      cachedLayer(farmMode ? group+'Glass' : 'gh', farmMode ? key + Farm03.epoch() + JSON.stringify(player().pts) : key, () => {          // 배경·시계·게이지·판과 칸 바탕: 바뀔 때만 다시 그림
         ctx.drawImage(st.bg, 0, 0);
-        drawDecor('gh');
-        if (G.mode === 'pad') { drawClockOnly(); } else drawTopInfo();
+        if (!farmMode) drawDecor('gh');
+        if (farmMode) {
+          const px=G.mode==='pad'?134:64;
+          text(Farm03.name[group]+' 온실',px,G.mode==='pad'?115:126,G.mode==='pad'?55:62,'#fff8e0','left',true);
+        }
+        else if (G.mode === 'pad') { drawClockOnly(); } else drawTopInfo();
         drawGauges();
-        if (G.mode === 'pad') {
-          otext(`돈 ${G.S.coins}  ·  다이아 ${G.S.gems}  ·  연구 ${G.S.research}`, 110 + 380, 968, 38, '#fff');
+        if (!farmMode && G.mode === 'pad') {
+          otext(`돈 ${G.S.coins}  ·  다이아 ${G.S.gems}  ·  연구 ${player().research}`, 110 + 380, 968, 38, '#fff');
         }
         const [bx, by, bw, bh] = board();
         rrect(bx, by, bw, bh, 40); ctx.fillStyle = 'rgba(255,255,255,.38)'; ctx.fill();
@@ -442,7 +456,7 @@
         if (st.sel && st.sel[0] === r && st.sel[1] === c) { sc = 1.08 + .03 * Math.sin(now / 120); }
         if (st.hint && st.hint.some(h => h[0] === r && h[1] === c)) sc = 1 + .08 * Math.abs(Math.sin(now / 250));
         ctx.globalAlpha = al;
-        const im = G.img[`block_${FLOWERS[x.t].id}`], d = s * sc * .98;
+        const im = matchAsset(flowers()[x.t]), d = s * sc * .98;
         if (im) ctx.drawImage(im, px + s / 2 - d / 2, py + s / 2 - d / 2, d, d);
         if (x.sp) drawSpecial(px, py, s, x.sp, now);
         ctx.globalAlpha = 1;
@@ -468,7 +482,7 @@
       const pr = st.press; st.press = null;
       if (tap && !st.anim) {                                  // 게이지를 누르면 씨앗 만들기, 아래 버튼은 모두 만들기
         const gi = gaugeRects().findIndex(rc => inRect(p, rc));
-        if (gi >= 0) { if (!makeSeed(gi)) toast(`${FLOWERS[gi].name} 포인트가 아직 모자라요`); return; }
+        if (gi >= 0) { if (!makeSeed(gi)) toast(`${flowers()[gi].name} 포인트가 아직 모자라요`); return; }
         if (inRect(p, G.L.gh.makeAll)) { if (!makeAll()) toast('만들 수 있는 씨앗이 아직 없어요'); return; }
       }
       if (!tap || !pr || st.anim) return;
@@ -481,17 +495,22 @@
       st.sel = h; G.dirty = true;
     },
     buttonOpt(id) {
-      if (id === 'craft') { const n = FLOWERS.reduce((a, f) => a + Math.floor(G.S.pts[f.id] / seedCost()), 0); return { badge: n }; }
+      if (farmMode && id === group+'Farm') return {label:'밭으로',disabled:!!st.anim};
+      if (id === 'craft') { const n = flowers().reduce((a, f) => a + Math.floor(player().pts[f.id] / COST()), 0); return { badge: n }; }
       if (id === 'orders') return { badge: G.S.orders.filter(canDeliver).length || 0 };
       if (id === 'shop') return {};
       return {};
     },
     onButton(id) {
+      if (farmMode && id === group+'Farm') { if(!st.anim) go(group+'Farm'); return; }
       if (id === 'hint') { if (st.anim) return; const m = findMove(); if (m) { st.hint = m; st.hint.t0 = Date.now(); G.dirty = true; } }
       if (id === 'craft') openCraft();
     },
   };
-})();
+}
+installMoonMatch();
+installMoonMatch('fruit');
+installMoonMatch('herb');
 
 function drawClockOnly() {  // 패드 온실: 판과 겹치지 않게 시계만
   const keep = G.L.gems, keep2 = G.L.save;

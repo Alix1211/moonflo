@@ -115,8 +115,8 @@ function resize() {
 }
 
 /* ---------- 저장 ---------- */
-const SAVE_KEY = 'moonsun_farm_v1';
-const DEV = (() => { try { let d = localStorage.getItem('moonsun_dev'); if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem('moonsun_dev', d); } return d; } catch (e) { return 'x' + Math.random().toString(36).slice(2, 8); } })();
+const SAVE_KEY = window.MOONFLO_EXPANSION_PREVIEW ? 'moonflo_expansion_preview_v1' : 'moonsun_farm_v1';
+const DEV = (() => { try { let d = localStorage.getItem((window.MOONFLO_EXPANSION_PREVIEW ? 'moonflo_expansion_dev' : 'moonsun_dev')); if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem((window.MOONFLO_EXPANSION_PREVIEW ? 'moonflo_expansion_dev' : 'moonsun_dev'), d); } return d; } catch (e) { return 'x' + Math.random().toString(36).slice(2, 8); } })();
 function newState() {
   const S = {
     v: 1, rv: 2, created: Date.now(), cur: 'tulip',
@@ -290,16 +290,24 @@ function drawGem(x, y, r) {
 /* ---------- 아래 버튼 ---------- */
 function bottomButtons() {
   const ids = BUTTONS[G.screen];
-  return ids.map((id, i) => ({ id, rect: G.L.buttons(i) }));
+  const slots = {fruitFarm:[3,5,6],herbFarm:[3,5,6],fruitGlass:[5,3],herbGlass:[5,3],spiritHouse:[3,5,4,6]};
+  const entries = ids.map((id,i)=>({id,rect:G.L.buttons(slots[G.screen]?.[i]??i)}));
+  if (G.screen === 'garden') ['herbFarm','fruitFarm','spiritHouse'].forEach((id,i)=>Expansion09.ready(id)&&entries.push({id,rect:G.mode==='pad'?[296+i*168,1015,150,150]:[40+i*386,2410,367,170]}));
+  return entries;
 }
 function drawBottom() {
   const scr = G.screens[G.screen], bs = bottomButtons();
   const opts = bs.map((b, i) => Object.assign({ pressed: G.pressBtn === i, active: b.id === G.screen }, scr.buttonOpt ? scr.buttonOpt(b.id) : {}));
-  cachedLayer('bottom', G.screen + JSON.stringify(opts) + (G.img.icon_mail ? 1 : 0), () => {
-    bs.forEach((b, i) => button(b.rect, opts[i].label || BTN_LABEL[b.id], Object.assign({ icon: G.img['icon_' + b.id] }, opts[i])));
+  cachedLayer('bottom', G.screen + JSON.stringify(opts) + (G.img.icon_mail ? 1 : 0) + (typeof Farm03 === 'undefined' ? 0 : Farm03.epoch()), () => {
+    bs.forEach((b, i) => button(b.rect, opts[i].label || ({fruitFarm:'과일농장',herbFarm:'허브농장',spiritHouse:'정령의 집',fruitGlass:'온실',herbGlass:'온실'})[b.id] || BTN_LABEL[b.id], Object.assign({ icon: G.img['icon_'+b.id] || ({fruitFarm:G.img.icon_garden,herbFarm:G.img.icon_garden,spiritHouse:G.img.icon_room,fruitGlass:G.img.icon_greenhouse,herbGlass:G.img.icon_greenhouse})[b.id] }, opts[i])));
   });
 }
 function onButton(id) {
+  if (['fruitFarm','herbFarm','spiritHouse','fruitGlass','herbGlass'].includes(id)) {
+    if (G.screen === 'fruitGlass' || G.screen === 'herbGlass') G.screens[G.screen].onButton(id);
+    else go(id);
+    return;
+  }
   if (id === 'garden' || id === 'greenhouse' || id === 'room') { go(id); return; }
   if (id === 'orders') return openOrders();
   if (id === 'mail') return openMail();
@@ -308,6 +316,7 @@ function onButton(id) {
 }
 function go(name) {
   if (G.screen === name) return;
+  if(!Expansion09.ready(name))return;
   const prev = G.screen; G.screen = name; G.popup = null; G.dirty = true;
   G.screens[name].onEnter && G.screens[name].onEnter(prev);
 }
@@ -326,14 +335,14 @@ function drawPopup() {
   const closeR = (p.big && G.mode === 'phone') ? [x + w - 420, y + h - 150, 380, 120] : [x + w / 2 - 190, y + h - 150, 380, 120];
   p._close = closeR; p._inner = [x + 50, y + 130, w - 100, h - 300];
   p.draw(p._inner);
-  button(closeR, '닫기', { pressed: G.pressBtn === 'close' });
+  if(!p.mustRead)button(closeR, '닫기', { pressed: G.pressBtn === 'close' });
 }
 function popupTap(pt) {
   const p = G.popup;
-  if (inRect(pt, p._close)) { G.popup = null; G.dirty = true; return; }
+  if (!p.mustRead&&inRect(pt, p._close)) { G.popup = null; G.dirty = true; return; }
   for (const b of p.btns || []) if (inRect(pt, b.rect) && !b.disabled) { b.fn(); G.dirty = true; return; }
   if (typeof buddyBigHit === 'function' && buddyBigHit(pt)) return;      // 큰 달해를 눌러도 창은 안 닫힘
-  if (!inRect(pt, panelRect())) { G.popup = null; G.dirty = true; return; }
+  if (!p.mustRead&&!inRect(pt, panelRect())) { G.popup = null; G.dirty = true; return; }
 }
 function gridRects(r, cols, rows, gap = 24) {
   const [x, y, w, h] = r, cw = (w - gap * (cols - 1)) / cols, ch = (h - gap * (rows - 1)) / rows, out = [];
@@ -406,7 +415,7 @@ function endPtr(e, cancel) {
   if (!ptr.down || e.pointerId !== ptr.id) return;
   ptr.down = false; const p = toLogical(e);
   const was = G.pressBtn; G.pressBtn = -1; G.dirty = true;
-  if (cancel) { if (ptr.target === 'screen') { const s = G.screens[G.screen]; s.up && s.up(p, false); } return; }
+  if (cancel) { if (ptr.target === 'screen') { const s = G.screens[G.screen]; if(s.cancel)s.cancel();else if(s.up)s.up(p,false); } return; }
   // 한 손으로 여러 번 눌러도 한 번만: 창·아래 버튼·가게·방은 0.35초 안의 두 번째 누름을 무시 (정원·온실 퍼즐은 그대로)
   const calm = ptr.target === 'popup' || ptr.target === 'btn' || (ptr.target === 'screen' && ['shop', 'village', 'room'].includes(G.screen));
   if (calm) { const t = Date.now(); if (t - (G._lastTap || 0) < 350) return; G._lastTap = t; }
@@ -429,6 +438,10 @@ function tick() {
     }
   }
   if (changed) { G.screens.garden.invalidate(); save(); }
+  Expansion09.heartbeat();
+  Expansion09.work();
+  Farm03.tick();
+  if(G.screen==='spiritHouse') SpiritHome.refresh();
   refreshOrders(); checkShopMails(); checkAttendance();
   if (typeof buddyTick === 'function') buddyTick();
   const m = new Date(G.now).getMinutes();
@@ -485,6 +498,14 @@ function fillSides() {
 
 function start() {
   G.S = loadState();
+  Expansion09.resume();
+  if (window.MOONFLO_EXPANSION_PREVIEW && !G.S.expansionPreviewSeeded) {
+    G.S.coins = 8500; G.S.gems = 425; G.S.expansionPreviewSeeded = true;
+    while (G.S.beds.length < 5) G.S.beds.push(Array.from({length: 16}, () => ({s: 'empty'})));
+    for (const name of ['daisy', 'rose', 'lavender', 'tulip']) G.S.flowers[name] = 8;
+    G.S.beds[0][0] = {s: 'seed', f: 'tulip', wet: false};
+    G.S.beds[0][1] = {s: 'bloom', f: 'daisy'};
+  }
   resize();
   window.addEventListener('resize', resize);
   refreshOrders();

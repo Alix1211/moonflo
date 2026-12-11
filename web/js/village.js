@@ -9,7 +9,7 @@
     { id: 'furniture', name: '가구공방',  pad: [.77, .24, .96, .52], phone: [.61, .23, .96, .39] },
     { id: 'lock1', lock: true, pad: [.24, .05, .36, .25], phone: [.065, .10, .37, .22] },
     { id: 'magic', name: '마법 재료상', lockIf: () => !Object.keys(G.S.found || {}).length, pad: [.44, .05, .57, .25], phone: [.39, .04, .65, .15] },
-    { id: 'lock3', lock: true, pad: [.65, .05, .78, .25], phone: [.65, .10, .94, .22] },
+    { id: 'workshop05', name: '소연의 공방', pad: [.65, .05, .78, .25], phone: [.65, .10, .94, .22] },
   ];
   const SIDE = { seed: .72, flower: .72, general: .72, furniture: .26, magic: .72 };   // 가게 안 사장님 가로 위치
   const isLock = s => s.lock || (s.lockIf && s.lockIf());                              // 잠긴 가게(특수꽃을 발견하면 마법 재료상이 열림)
@@ -26,8 +26,14 @@
     button(r, label, { size: pd() ? 36 : 44 }); st.btns.push({ rect: r, fn });
   }
   function enterShop(s) {
+    if(s.id==='workshop05'){go('workshop05');return;}
     if (isLock(s)) { toast('아직 불이 꺼져 있어요. 언젠가 문을 열 거예요.'); return; }
-    st.shop = s; Story.enter(s.id); st.tw = Date.now() + 1200; G.dirty = true;
+    st.shop = s;
+    if(s.id==='general'&&Expansion09.ready('spiritHouse')&&MoonExpansion.data().spirits.some(sp=>sp.stamina===0)&&!Expansion09.state().honeyTalk){
+      Expansion09.explain('잡화점 만석',['정령이 쉬고 있으면 꿀을 한 병 먹여 보세요. 여기 잡화점 정원 코너에서 살 수 있어요.',
+        '사 둔 꿀은 정령의 집에서 원하는 정령을 고른 뒤 꿀 버튼을 누르면 줄 수 있어요.'],()=>{Expansion09.state().honeyTalk=true;save(true);});
+    }
+    Story.enter(s.id); st.tw = Date.now() + 1200; G.dirty = true;
   }
   function drawMap() {
     cover(G.img[pd() ? 'vil_map_pad' : 'vil_map_phone']);
@@ -39,7 +45,7 @@
       ctx.font = font(fs, 800); const tw = ctx.measureText(s.name).width + 36;
       rrect(cx - tw / 2, ty, tw, fs + 22, (fs + 22) / 2); ctx.fillStyle = 'rgba(255,248,232,.92)'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#9b7148'; ctx.stroke();
       text(s.name, cx, ty + (fs + 22) / 2 + 2, fs, '#6e4b28', 'center');
-      if (Story.hasQuest(s.id)) {                       // 부탁이 있으면 가게 위에 느낌표가 통통 튐
+      if (s.id==='workshop05' ? Workshop05.hasQuest() : Story.hasQuest(s.id)) {                       // 부탁이 있으면 가게 위에 느낌표가 통통 튐
         const R = pd() ? 34 : 44, by2 = y - R * .3 - 6 + Math.sin(Date.now() / 230) * 7;
         ctx.beginPath(); ctx.arc(cx, by2, R, 0, 7); ctx.fillStyle = '#ffc928'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#fff8e8'; ctx.stroke();
         ctx.beginPath(); ctx.arc(cx, by2, R + 3, 0, 7); ctx.lineWidth = 3; ctx.strokeStyle = '#c0522c'; ctx.stroke();
@@ -51,22 +57,27 @@
       rrect(G.L.W / 2 - tw / 2, pd() ? 24 : 40, tw, f2 + 30, (f2 + 30) / 2); ctx.fillStyle = 'rgba(255,248,232,.92)'; ctx.fill(); text(t, G.L.W / 2, (pd() ? 24 : 40) + (f2 + 30) / 2 + 2, f2, '#c0522c', 'center'); }
     exitBtn('돌아가기', () => go(st.from));
   }
+  function drawDialogue(im, side, who, line, hero = false) {
+    const pad = pd();
+    const panelY = pad ? G.L.H * .70 : G.L.H * .62;
+    if (im) {
+      const h = pad ? G.L.H * .62 : G.L.H * .32, w = h * im.width / im.height, cx = G.L.W * (pad ? side : .5);
+      ctx.drawImage(im, cx - w / 2, panelY - h, w, h);
+    }
+    const px = pad ? 40 : 30, pw = G.L.W - px * 2, ph = G.L.H - panelY - (pad ? 30 : 30);
+    rrect(px, panelY, pw, ph, 34); ctx.fillStyle = 'rgba(255,248,232,.95)'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#9b7148'; ctx.stroke();
+    const fs = pad ? 34 : 44;
+    text(who, px + 40, panelY + 50, fs + 4, hero ? '#3f6fa8' : '#6e4b28', 'left');
+    if (line) wrap(line, px + 40, panelY + 50 + fs + 20, pw - 80, fs, '#5c3d1e');
+    return {panelY, px, ph, fs};
+  }
   function drawShop() {
     const s = st.shop;
     cover(G.img['vil_st_' + s.id]);
     const ln = Story.line(), face = ln && ln[0] === 'k' ? ln[1] : 'n';
     const im = G.img[`vil_kp_${s.id}_${Date.now() < st.tw && ln && ln[0] === 'k' ? 't' : face === 't' ? 'n' : face}`] || G.img[`vil_kp_${s.id}_n`];
-    const panelY = pd() ? G.L.H * .70 : G.L.H * .62;
-    if (im) {
-      const h = pd() ? G.L.H * .62 : G.L.H * .32, w = h * im.width / im.height, cx = G.L.W * (pd() ? SIDE[s.id] : .5);
-      ctx.drawImage(im, cx - w / 2, panelY - h, w, h);
-    }
-    const px = pd() ? 40 : 30, pw = G.L.W - px * 2, ph = G.L.H - panelY - (pd() ? 30 : 30);
-    rrect(px, panelY, pw, ph, 34); ctx.fillStyle = 'rgba(255,248,232,.95)'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#9b7148'; ctx.stroke();
-    const fs = pd() ? 34 : 44;
-    const c = Story.cur, who = ln ? (ln[0] === 'me' ? STORY_HERO.me : KEEPER[s.id]) : KEEPER[s.id];
-    text(who, px + 40, panelY + 50, fs + 4, ln && ln[0] === 'me' ? '#3f6fa8' : '#6e4b28', 'left');
-    if (ln) wrap(Story.fill(ln[2]), px + 40, panelY + 50 + fs + 20, pw - 80, fs, '#5c3d1e');
+    const c = Story.cur, hero = ln?.[0] === 'me';
+    const {panelY, px, ph, fs} = drawDialogue(im, SIDE[s.id], hero ? STORY_HERO.me : KEEPER[s.id], ln && Story.fill(ln[2]), hero);
     st.btns = [];
     const bh = pd() ? 110 : 150, by = G.L.H - (pd() ? 150 : 200), bw = pd() ? 360 : 520;
     if (c && c.phase === 'lines' && (c.i < c.lines.length - 1 || c.then !== 'idle')) {
@@ -86,10 +97,12 @@
     exitBtn('마을로', () => { st.shop = null; G.dirty = true; });
   }
   G.screens.village = {
-    onEnter(prev) { if (prev && prev !== 'shop') { st.from = prev; st.shop = null; } },
+    onEnter(prev) { if (prev && prev !== 'shop' && prev !== 'expansion' && prev !== 'workshop05') { st.from = prev; st.shop = null; } },
     busy: () => !!st.shop && Date.now() < st.tw + 50,
-    slow: () => !st.shop && SHOPS.some(o => !isLock(o) && Story.hasQuest(o.id)),   // 느낌표가 튀는 동안만 부드럽게 다시 그림
+    slow: () => !st.shop && SHOPS.some(o => !isLock(o) && (o.id==='workshop05'?Workshop05.hasQuest():Story.hasQuest(o.id))),   // 느낌표가 튀는 동안만 부드럽게 다시 그림
     onButton() {},
+    drawDialogue,
+    guideWorkshop:()=>st.shop?null:rectOf(SHOPS.find(s=>s.id==='workshop05')),
     draw() { st.btns = []; if (st.shop) drawShop(); else drawMap(); },
     up(p, tap) {
       if (!tap) return;
