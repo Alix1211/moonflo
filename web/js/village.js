@@ -69,7 +69,7 @@
     const fs = pad ? 34 : 44;
     text(who, px + 40, panelY + 50, fs + 4, hero ? '#3f6fa8' : '#6e4b28', 'left');
     if (line) wrap(line, px + 40, panelY + 50 + fs + 20, pw - 80, fs, '#5c3d1e');
-    return {panelY, px, ph, fs};
+    return {panelY, px, pw, ph, fs};
   }
   function drawShop() {
     const s = st.shop;
@@ -77,7 +77,7 @@
     const ln = Story.line(), face = ln && ln[0] === 'k' ? ln[1] : 'n';
     const im = G.img[`vil_kp_${s.id}_${Date.now() < st.tw && ln && ln[0] === 'k' ? 't' : face === 't' ? 'n' : face}`] || G.img[`vil_kp_${s.id}_n`];
     const c = Story.cur, hero = ln?.[0] === 'me';
-    const {panelY, px, ph, fs} = drawDialogue(im, SIDE[s.id], hero ? STORY_HERO.me : KEEPER[s.id], ln && Story.fill(ln[2]), hero);
+    const {panelY, px, pw, ph, fs} = drawDialogue(im, SIDE[s.id], hero ? STORY_HERO.me : KEEPER[s.id], ln && Story.fill(ln[2]), hero);
     st.btns = [];
     const bh = pd() ? 110 : 150, by = G.L.H - (pd() ? 150 : 200), bw = pd() ? 360 : 520;
     if (c && c.phase === 'lines' && (c.i < c.lines.length - 1 || c.then !== 'idle')) {
