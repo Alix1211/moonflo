@@ -60,32 +60,14 @@ const Farm03 = (() => {
     c.getContext('2d').drawImage(im,(col+crop[0])*sw,(row+crop[1])*sh,sw*crop[2],sh*crop[3],0,0,c.width,c.height);
     return c;
   }
-  const tileMarkers = {
-    berry: ['딸', '#991e38'], blueberry: ['블', '#174b9b'], raspberry: ['라', '#7d2585'],
-    apple: ['사', '#a84412'], peach: ['복', '#9b3654'], lemon: ['레', '#765100'],
-    mint: ['민', '#006346'], rosemary: ['로', '#21538b'], chamomile: ['캐', '#886000'],
-    lemonbalm: ['밤', '#4c6008'], thyme: ['타', '#673388'], basil: ['바', '#4d421c'],
-  };
-  function tile(im,i,row,id){
-    const c=document.createElement('canvas'),ctx=c.getContext('2d');
-    c.width=c.height=192;
-    const w=im.width/6, h=im.height*.347;
-    ctx.beginPath();ctx.roundRect(0,0,192,192,43);ctx.clip();
-    ctx.drawImage(im,i*w+1,im.height*(row===0?.143:.515),w-2,h,0,0,192,192);
-    const [label, color] = tileMarkers[id];
-    ctx.beginPath();
-    ctx.roundRect(104, 115, 74, 61, 16);
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = '#fff7e5';
-    ctx.stroke();
-    ctx.font = 'bold 49px "Noto Sans KR", "Noto Sans CJK KR", sans-serif';
-    ctx.fillStyle = '#fff';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, 141, 147);
-    return c;
+  function tile(im, column, row) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 192;
+    // The source sheet has six columns and two rows with transparent gutters.
+    const sx = 12 + column * 293;
+    const sy = row === 0 ? 142 : 450;
+    canvas.getContext('2d').drawImage(im, sx, sy, 286, 296, 3, 0, 186, 192);
+    return canvas;
   }
   function prepareArt() {
     for(const [key,src] of Object.entries(window.MOONFLO_ART||{})){
@@ -103,7 +85,7 @@ const Farm03 = (() => {
         if(key==='fruit'||key==='herb') for(const [i,f] of catalogs[key].entries()){
           spriteMap[f.id]=['seed','bud','bloom'].reduce((o,stage,j)=>(o[stage]=sheet(im,i,j,6,3),o),{});
         }
-        if(key==='tiles') for(const [row,g] of ['fruit','herb'].entries()) catalogs[g].forEach((f,i)=>{art[f.id+'Tile']=tile(im,i,row,f.id);});
+        if(key==='tiles') for(const [row,g] of ['fruit','herb'].entries()) catalogs[g].forEach((f,i)=>{art[f.id+'Tile']=tile(im,i,row);});
         if(key==='nav') G.img.icon_farm03_seed=sheet(im,1,0,2,1);
         if(key==='mainIcons') ['fruitFarm','herbFarm'].forEach((v,i)=>{G.img['icon_'+v]=sheet(im,i,0,3,1,[.12,.07,.76,.83]);});
         if(key==='spiritFood') G.img.icon_spiritFeed=im;

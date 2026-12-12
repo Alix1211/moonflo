@@ -9,7 +9,7 @@ window.MOONFLO_ART = {
   "herbGarden": "img/expansion/herbGarden.webp",
   "fruitGlass": "img/expansion/fruitGlass.webp",
   "herbGlass": "img/expansion/herbGlass.webp",
-  "tiles": "img/expansion/tiles.webp",
+  "tiles": "img/expansion/tiles.webp?v=redraw-1",
   "mainIcons": "img/expansion/mainIcons.webp",
   "spiritFood": "img/expansion/spiritFood.webp",
   "jamRoom": "img/expansion/jamRoom.webp",
