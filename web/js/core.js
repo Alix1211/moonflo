@@ -25,14 +25,30 @@ function cachedLayer(id, key, fn) {
 const FONT = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 
 /* ---------- 그림 ---------- */
+const FLOWER_TILE_IDS = [
+  'tulip', 'daisy', 'sunflower', 'lavender', 'rose', 'hydrangea',
+  'cosmos', 'freesia', 'carnation', 'peony', 'lily', 'camellia',
+];
+function unpackFlowerTiles(sheet) {
+  const columns = 6, cell = sheet.width / columns;
+  const inset = Math.round(cell * .1), size = cell - inset * 2;
+  FLOWER_TILE_IDS.forEach((id, i) => {
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = size;
+    const x = (i % columns) * cell + inset;
+    const y = Math.floor(i / columns) * cell + inset;
+    tile.getContext('2d').drawImage(sheet, x, y, size, size, 0, 0, size, size);
+    G.img[`block_${id}`] = tile;
+  });
+}
 function imageList() {
   const l = ['bed_base', 'cell_tilled_overlay', 'cell_wet_overlay'];
   for (const f of FLOWERS) {
     for (const s of ['seed', 'seed_wet', 'bud', 'bud_wet', 'bloom']) l.push(`flower_${f.id}_${s}`);
-    l.push(`block_${f.id}`);
   }
   const icons = ['orders','mail','shop','inventory','seed','room','garden','greenhouse','craft','hint','voice','today','calendar'];
   return l.map(n => [n, `img/${n}.png`]).concat(icons.map(n => ['icon_' + n, `img/icon/${n}.png`])).concat([
+    ['block_flowers', 'img/block_flowers.webp'],
     ['bg_garden_pad', 'img/bg_garden_pad.jpg'], ['bg_garden_phone', 'img/bg_garden_phone.jpg'], ['bg_gh_pad', 'img/bg_gh_pad.jpg'], ['bg_gh_phone', 'img/bg_gh_phone.jpg'],
     ['bg_room_pad_night', 'img/bg_room_pad_night.jpg'], ['bg_room_phone_dusk', 'img/bg_room_phone_dusk.jpg'], ['bg_room_phone_night', 'img/bg_room_phone_night.jpg'],
     ['bg_room_pad', 'img/bg_room_pad.jpg'], ['bg_room_phone', 'img/bg_room_phone.jpg'],
@@ -69,7 +85,11 @@ function loadOne([n, src], onDone) {
   return new Promise(res => {
     if (G.img[n]) { res(); return; }
     const im = new Image();
-    im.onload = () => { G.img[n] = im; onDone && onDone(); G.dirty = true; res(); };
+    im.onload = () => {
+      if (n === 'block_flowers') unpackFlowerTiles(im);
+      G.img[n] = im;
+      onDone && onDone(); G.dirty = true; res();
+    };
     im.onerror = () => { console.warn('그림 없음', src); onDone && onDone(); res(); };
     im.src = /^img\/(char|item|prop|shop|icon|mat)\/|^img\/bed_base\.png$/.test(src) ? src.replace(/\.png$/, '.webp') : src;   // 큰 그림은 용량이 작은 webp로
   });
