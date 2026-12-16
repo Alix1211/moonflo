@@ -315,14 +315,24 @@ function installFarmGarden(group) {
   }
   const spiritVisits = [];
   const scr = G.screens[screen] = {
-    spiritWork(b,k,act){
+    spiritWork(b,k,act,t=Date.now(),offline=false,level=0){
       if(crop&&!Expansion09.accessible(group,b,k))return false;
       const cell=player().beds[b]?.[k];
       if(!cell||actionFor(cell)!==act)return false;
-      if(act==='water')waterOne(b,k,true);
-      else if(act==='till')cell.s='tilled';
+      if(act==='water'){
+        const f=specimen(cell.f);
+        if(!f)return false;
+        const dur=f.grow[cell.s==='seed'?0:1]*MIN*(1-bonus('grow'));
+        cell.wet=true;cell.dur=dur;cell.until=t+dur;
+      }else if(act==='till')cell.s='tilled';
       else return false;
-      spiritVisits[b]={k,until:Date.now()+1300};
+      if(!offline&&G.screen===screen){
+        spiritVisits[b]={k,act,level,until:Date.now()+2800};
+        const [x,y,w,h]=cellRect(b,k);
+        if(x>=Math.max(0,cfg().fadeTo||0)&&x<=G.L.W-w){
+          if(act==='water')fxDrops(x,y,w,h,8);else fxSoil(x,y,w,h,7);
+        }
+      }
       st.dirtyBed[b]=true;G.dirty=true;return true;
     },
     invalidate() { st.lock = []; st.dirtyBed = st.dirtyBed.map(() => true); for (let i = 0; i < player().beds.length; i++) st.dirtyBed[i] = true; G.dirty = true; },
@@ -392,14 +402,13 @@ function installFarmGarden(group) {
       drawTopInfo();
       if(crop) text(player().trial?Farm03.name[group]+' 시험밭':Farm03.title[group],G.L.W*.48,G.L.H*.112,G.mode==='pad'?52:66,'#fff9e2','center',true);
       drawFx();
-      if(G.S.expansion09?.house)for(const spirit of MoonExpansion.data().spirits){
-        if((spirit.workScreen||'garden')!==screen)continue;
-        const visit=spiritVisits[spirit.bed], art=Farm03.art('spirits');
-        if(!visit||visit.until<=G.now||!art)continue;
-        const [x,y,w]=cellRect(spirit.bed,visit.k);
+      if(G.S.expansion09?.house)for(let b=0;b<spiritVisits.length;b++){
+        const visit=spiritVisits[b],art=Farm03.art('spirits');
+        if(!visit||visit.until<=Date.now()||!art)continue;
+        const [x,y,w]=cellRect(b,visit.k);
         if(x<Math.max(0,cfg().fadeTo||0)||x>G.L.W-w)continue;
-        const type=Expansion09.spiritType(spirit), row=type==='earth'?1:0;
-        ctx.drawImage(art,(spirit.care?.level||0)*art.width/3,row*art.height/3,art.width/3,art.height/3,x+w*.15,y-w*.48,w*.7,w*.7);
+        const row=visit.act==='till'?1:0,hop=Math.abs(Math.sin(Date.now()/210))*w*.12;
+        ctx.drawImage(art,visit.level*art.width/3,row*art.height/3,art.width/3,art.height/3,x+w*.06,y-w*.65-hop,w*.88,w*.88);
       }
       if(!crop) { fairyStep(); drawFairy(); }
     },

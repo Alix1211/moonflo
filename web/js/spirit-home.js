@@ -108,7 +108,7 @@ const SpiritHome = (() => {
     const slips=owned(),selected=slips[chosen];
     if(selected){
       const name=Expansion09.names[Expansion09.spiritType(selected)];
-      const status=selected.stamina<=0?'쉬는 중 · 꿀 필요':selected.bed<0?'쉬는 중':'힘 '+selected.stamina+'/12';
+      const status=selected.stamina<=0?'쉬는 중 · 꿀 필요':selected.bed<0?'쉬는 중':'힘 '+selected.stamina+'/'+Expansion09.staminaMax;
       text(name+' · '+status,W*.5,H*.13,G.mode==='pad'?38:48,'#fff9e7','center',true);
     }
     for(const i of actors.map((_,i)=>i).sort((a,b)=>actors[a].y-actors[b].y)){
@@ -183,7 +183,7 @@ const SpiritHome = (() => {
     slots.push(['garden',-1,'쉬게 두기']);
     openPopup({title:Expansion09.names[type]+'에게 일 맡기기',draw(r){
       this.btns=[];
-      const help=type==='fire'?'공방에서 직접 시작한 작업에 불을 보태 줘요.':type==='earth'?'맡은 밭에서 빈 흙을 하나씩 갈아 줘요.':'맡은 밭에서 마른 씨앗과 싹에 하나씩 물을 줘요.';
+      const help=type==='fire'?'직접 시작한 공방 작업 시간을 줄여 줘요.':('한 번에 '+Expansion09.workSize(s)+'칸 · 맡긴 밭부터 최대 '+Expansion09.bedRange(s)+'개 밭을 돌봐요.');
       wrap(help,r[0]+16,r[1]+32,r[2]-32,34,'#5c3d1e');
       const area=[r[0],r[1]+88,r[2],r[3]-88],cols=G.mode==='pad'?3:2,gap=15,h=90;
       const w=(r[2]-(cols-1)*gap)/cols, rows=Math.ceil(slots.length/cols);
@@ -204,7 +204,7 @@ const SpiritHome = (() => {
       if(id==='spiritAssign'&&s)chooseWork(s);
       if(id==='spiritFeed'&&s){
         if(feed())toast('꿀 한 병을 먹고 힘을 되찾았어요.');
-        else Expansion09.explain('정령 돌보기',[s.stamina>=12?'지금은 힘이 충분해요. 정령이 일을 하다 지치면 꿀을 주세요.':'꿀이 다 떨어졌어요. 마을 잡화점에서 정령 꿀을 살 수 있어요.']);
+        else Expansion09.explain('정령 돌보기',[s.stamina>=Expansion09.staminaMax?'지금은 힘이 충분해요. 정령이 일을 하다 지치면 꿀을 주세요.':'꿀이 다 떨어졌어요. 마을 잡화점에서 정령 꿀을 살 수 있어요.']);
       }
       if(id==='spiritSeeds'){
         const items=Object.entries(Expansion09.state().seedBasket);

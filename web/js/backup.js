@@ -88,6 +88,6 @@
       setTimeout(() => { if (!asking && G.syncHold && !(G.popup && G.popup._sync)) hold(false); }, 20000);   // 답이 없으면 막아 둔 것 풀기
     } catch (e) { hold(false); }
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(chk, 800); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && hasApp() && G.S) chk(); });
   { const t = setInterval(() => { if (G.S) { clearInterval(t); chk(); } }, 300); }
 })();

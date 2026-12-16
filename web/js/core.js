@@ -451,6 +451,8 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 /* ---------- 시간 흐름 ---------- */
 function tick() {
   G.now = Date.now();
+  if(G.restoring||G.syncHold)return;
+  Expansion09.heartbeat(); // Replay absence before advancing the current growth state.
   let changed = false;
   for (const bed of G.S.beds) for (const c of bed) {
     if ((c.s === 'seed' || c.s === 'bud') && c.wet && G.now >= c.until) {
@@ -458,7 +460,6 @@ function tick() {
     }
   }
   if (changed) { G.screens.garden.invalidate(); save(); }
-  Expansion09.heartbeat();
   Expansion09.work();
   Farm03.tick();
   if(G.screen==='spiritHouse') SpiritHome.refresh();
