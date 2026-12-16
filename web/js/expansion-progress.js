@@ -130,7 +130,7 @@ const Expansion09 = (() => {
   const groups={water:'flower',earth:'fruit',fire:'herb'};
   const honeyPrice=40, bedPrices={fruit:800,herb:900};
   const staminaMax=100, workInterval=3000, interval=3*60*MIN, maximumAway=12*60*MIN;
-  let pendingResume=false;
+  let pendingResume=false,pendingAway=0;
   const stage=s=>Math.max(0,Math.min(2,Math.floor(s.care?.level??(s.bond>=12?2:s.bond>=5?1:0))));
   const workSize=s=>[1,2,4][stage(s)];
   const bedRange=s=>[1,2,3][stage(s)];
@@ -346,8 +346,8 @@ const Expansion09 = (() => {
   function accessible(group,bed,cell){
     return !Farm03.data(group).trial||bed===0&&cell<2;
   }
-  function collectAway(now=Date.now()){
-    const m=ensure(), away=m.leftAt||Math.max(m.lastSeen||0,G.S.ts||0)||now;
+  function collectAway(now=Date.now(),awayOverride=0){
+    const m=ensure(), away=m.leftAt||awayOverride||Math.max(m.lastSeen||0,G.S.ts||0)||now;
     if(now<away){m.leftAt=0;m.lastSeen=now;return false;}
     const report=replayWork(away,now);
     let changed=Object.values(report).some(n=>n>0);
@@ -388,8 +388,12 @@ const Expansion09 = (() => {
   }
   function resume(){
     if(!G.S||G.restoring||document.hidden)return;
-    if(G.syncHold){pendingResume=true;return;}
-    pendingResume=false;collectAway();
+    if(G.syncHold){
+      const m=state();
+      if(!pendingResume)pendingAway=m.leftAt||Math.max(m.lastSeen||0,G.S.ts||0)||Date.now();
+      pendingResume=true;return;
+    }
+    const away=pendingAway;pendingResume=false;pendingAway=0;collectAway(Date.now(),away);
   }
   function heartbeat(){
     if(G.restoring||G.syncHold||document.hidden)return;

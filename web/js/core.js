@@ -451,7 +451,7 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 /* ---------- 시간 흐름 ---------- */
 function tick() {
   G.now = Date.now();
-  if(G.restoring||G.syncHold)return;
+  if(document.hidden||G.restoring||G.syncHold)return;
   Expansion09.heartbeat(); // Replay absence before advancing the current growth state.
   let changed = false;
   for (const bed of G.S.beds) for (const c of bed) {
