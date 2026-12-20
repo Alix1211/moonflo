@@ -57,9 +57,9 @@ const SpiritHome = (() => {
     if(changed)save(true);
   }
   const friends=[
-    {type:'water',name:'이슬',story:'연못가에서 귀가 쫑긋한 아이를 만났어요. “물에 꽃을 띄우면 작은 배가 돼. 나랑 같이 띄워 볼래?”',goal:'일반꽃 10송이 선물',finish:'꽃배 열 척이 연못을 건넜어요. 이슬이가 달해의 물뿌리개에 폴짝 올라탑니다.'},
-    {type:'earth',name:'토리',story:'“누가 내 모자에 꽃을 심었지?” 과일밭에서 작은 목소리가 들려요. 토리와 함께 과일 15개를 수확해요.',goal:'과일 15개 수확',finish:'“내일도 같이 따자!” 토리가 빈 바구니에 쏙 들어가 집까지 따라왔어요.'},
-    {type:'fire',name:'노을',story:'소연 “공방 문 앞에 작은 불꽃이 앉아 있어요. 잼과 차, 향수를 만드는 게 궁금한가 봐요.”',goal:'잼 · 차 · 향수 각 1개 수거',finish:'노을이가 코끝을 벌름거리며 웃어요. “다음엔 내가 불을 지펴 줄게!”'}
+    {type:'water',name:'이슬',title:'돌아오는 꽃배',story:'달해가 연못에 꽃 한 송이를 띄웠어요. 건너편 갈대가 사각거리더니 꽃이 다시 발치로 돌아왔어요.',goal:'“누가 밀어 주는 걸까? 일반꽃 열 송이를 한 송이씩 띄워 봐야지.”',finish:'열 번째 꽃배에 작은 손님이 타고 왔어요. “난 이슬이야. 이번엔 내가 건너왔어!”'},
+    {type:'earth',name:'토리',title:'바구니 밑의 쪽지',story:'빈 바구니 밑에 흙 묻은 쪽지가 끼어 있어요. ‘열다섯 개만 따 주세요. 너무 무거워요.’',goal:'“가지가 많이 처졌네. 과일 열다섯 개를 따고 여기로 돌아오자.”',finish:'마지막 가지를 받치던 두 손이 쏙 나왔어요. “난 토리야. 이제 팔 좀 내려도 되겠다!”'},
+    {type:'fire',name:'노을',title:'유리창에 남은 그림',story:'공방 창에 서린 김 위로 누군가 잼 단지와 찻잔, 향수병을 그려 놓았어요.',goal:'“잼과 차, 향수를 하나씩 수거해서 여기 놓아 볼까?”',finish:'향수병 뒤에서 작은 불꽃이 고개를 내밀었어요. “난 노을이야. 저 안에 향기를 어떻게 넣었어?”'}
   ];
   const nameOf=s=>s.nickname||Expansion09.names[Expansion09.spiritType(s)];
   function meal(s,t){
@@ -89,9 +89,9 @@ const SpiritHome = (() => {
   function invite(){
     const f=nextFriend(),m=Expansion09.state();
     if(!f||m.visit||G.popup)return;
-    Expansion09.explain(f.name+'의 부탁',[f.story,'달해 “'+f.goal+'! 다 마치면 정령의 집에서 만나자.”'],()=>{
+    Expansion09.explain(f.title,[f.story,'달해  '+f.goal],()=>{
       m.visit={type:f.type,n:0,rooms:[]};save(true);
-    },(r)=>atlas(0,types[f.type],r[0]+40,r[1]+210,180));
+    });
   }
   function progress(type,value){
     const q=G.S.expansion09?.visit;
@@ -103,10 +103,10 @@ const SpiritHome = (() => {
     const f=nextFriend(),m=Expansion09.state(),q=m.visit;
     if(!f||!q||q.type!==f.type||G.syncHold||G.restoring)return;
     if(f.type==='water'&&q.n<10){
-      openPopup({title:'이슬에게 꽃 선물하기',draw(r){
+      openPopup({title:'연못에 꽃 띄우기',draw(r){
         this.btns=[];
         const [x,y,w,h]=r;
-        text('꽃배 '+q.n+' / 10   ·   누르면 한 송이씩 선물해요',x+w/2,y+40,35,'#714629','center');
+        text('꽃배 '+q.n+' / 10   ·   누르면 한 송이씩 띄워요',x+w/2,y+40,35,'#714629','center');
         FLOWERS.forEach((flower,i)=>{
           const n=G.S.flowers[flower.id]||0;
           const rect=[x+i%3*w/3,y+90+Math.floor(i/3)*122,w/3-12,106];
@@ -124,7 +124,7 @@ const SpiritHome = (() => {
     Expansion09.explain(f.name+'의 첫 인사',[f.finish],()=>{
       if(nextFriend()!==f||m.visit!==q)return;
       const now=Date.now();
-      const s={type:f.type,nickname:f.name,bed:-1,bond:0,next:now+3000,cursor:0,stamina:Expansion09.staminaMax,metAt:now,seedAt:now};
+      const s={type:f.type,nickname:f.name,badge:false,bed:-1,bond:0,next:now+3000,cursor:0,stamina:Expansion09.staminaMax,metAt:now,seedAt:now};
       care(s);chosen=owned().push(s)-1;
       m.lastDiscovery=day();delete m.visit;syncActors(now);save(true);sparkle(chosen,'#ffdb85',16);
     },r=>atlas(0,types[f.type],r[0]+40,r[1]+210,180));
@@ -180,12 +180,12 @@ const SpiritHome = (() => {
     const sy=pad?441:y+w+95;
     const f=nextFriend(),q=m.visit;
     const rect=[W/2-(f?498:169),sy,338,110];
-    button(rect,'　 달빛 상점',{size:34});atlas(m.magicJar?1:0,3,rect[0]+8,sy+10,87);
+    button(rect,'달빛 상점',{size:34});
     add(rect,()=>shop(s));
     if(f){
       const r=[W/2-130,sy,635,110];
       const n=q?.n||0,rooms=q?.rooms.length||0;
-      const label=!q?f.name+'의 부탁':f.type==='water'?'이슬 · 꽃 선물 '+n+'/10':f.type==='earth'?'토리 · 과일 수확 '+n+'/15':'노을 · 잼 · 차 · 향수 '+rooms+'/3';
+      const label=!q?f.title:f.type==='water'?'꽃배 띄우기 '+n+'/10':f.type==='earth'?'과일 수확 '+n+'/15':'잼 · 차 · 향수 '+rooms+'/3';
       button(r,label,{size:35});add(r,q?claim:invite);
       if(q&&(f.type==='earth'?n>=15:f.type==='water'?n>=10:rooms>=3))atlas(2,3,r[0]+8,sy+10,87);
     }
