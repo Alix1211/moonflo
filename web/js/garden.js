@@ -213,7 +213,8 @@ function installFarmGarden(group) {
     const cell = player().beds[b][k], [x, y, w] = cellRect(b, k), f = specimen(cell.f);
     const n = RULES.harvestYield + (G.S.glove >= 4 && Math.random() < RULES.gloveBonusChance ? 1 : 0)
       + (bonus('harvest') > 0 && Math.random() < bonus('harvest') ? 1 : 0);
-    harvested(cell.f, n); G.S.stats.harvest++;
+    harvested(cell.f, n);
+    if(group==='fruit')SpiritHome.progress('earth',n); G.S.stats.harvest++;
     const remaining=crop?(cell.harvestsLeft??3)-1:0;
     player().beds[b][k]=remaining>0?{s:'bud',f:cell.f,wet:false,harvestsLeft:remaining}:{s:'empty'};
     if (quiet) return;
@@ -315,7 +316,7 @@ function installFarmGarden(group) {
   }
   const spiritVisits = [];
   const scr = G.screens[screen] = {
-    spiritWork(b,k,act,t=Date.now(),offline=false,level=0){
+    spiritWork(b,k,act,t=Date.now(),offline=false,level=0,spirit=null){
       if(crop&&!Expansion09.accessible(group,b,k))return false;
       const cell=player().beds[b]?.[k];
       if(!cell||actionFor(cell)!==act)return false;
@@ -327,7 +328,7 @@ function installFarmGarden(group) {
       }else if(act==='till')cell.s='tilled';
       else return false;
       if(!offline&&G.screen===screen){
-        spiritVisits[b]={k,act,level,until:Date.now()+2800};
+        spiritVisits[b]={k,act,level,spirit,until:Date.now()+2800};
         const [x,y,w,h]=cellRect(b,k);
         if(x>=Math.max(0,cfg().fadeTo||0)&&x<=G.L.W-w){
           if(act==='water')fxDrops(x,y,w,h,8);else fxSoil(x,y,w,h,7);
@@ -408,7 +409,8 @@ function installFarmGarden(group) {
         const [x,y,w]=cellRect(b,visit.k);
         if(x<Math.max(0,cfg().fadeTo||0)||x>G.L.W-w)continue;
         const row=visit.act==='till'?1:0,hop=Math.abs(Math.sin(Date.now()/210))*w*.12;
-        ctx.drawImage(art,visit.level*art.width/3,row*art.height/3,art.width/3,art.height/3,x+w*.06,y-w*.65-hop,w*.88,w*.88);
+        if(visit.spirit)SpiritHome.paint(visit.spirit,x+w*.06,y-w*.65-hop,w*.88);
+        else ctx.drawImage(art,visit.level*art.width/3,row*art.height/3,art.width/3,art.height/3,x+w*.06,y-w*.65-hop,w*.88,w*.88);
       }
       if(!crop) { fairyStep(); drawFairy(); }
     },

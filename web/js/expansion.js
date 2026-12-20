@@ -176,13 +176,13 @@ const MoonExpansion = (() => {
     if (!r || !Workshop05.allowed(id) || !canStart(e, r)) return false;
     Workshop05.cropStock(r.crop)[r.crop] -= 2;
     if (r.flower) G.S.flowers[r.flower]--;
-    e.jobs[r.room] = { id, until: t + r.seconds * 1000 };
+    e.jobs[r.room] = { id, started:t, until: t + r.seconds * 1000 };
     save(true); return true;
   }
   function collect(room, t = now()) {
     const e = data(), job = e.jobs[room];
     if (!job || t < job.until) return false;
-    delete e.jobs[room]; e.products[job.id] = count(e.products, job.id) + 1;
+    delete e.jobs[room]; SpiritHome.progress("fire",room); e.products[job.id] = count(e.products, job.id) + 1;
     save(true); return true;
   }
   function deliver(id) {

@@ -246,27 +246,45 @@ const Expansion09 = (() => {
     return {screen,beds,indices};
   }
   function workBatch(s,t,offline=false){
-    if(!(s.stamina>0)||s.next>t)return 0;
-    const type=spiritType(s), limit=Math.min(workSize(s),s.stamina);
+    if(s.next>t)return 0;
+    const m=state(),auto=s.badge&&!s.badgeOff;
+    const refill=s.stamina===0&&m.magicJar&&m.honey>0;
+    const limit=Math.min(workSize(s),refill?staminaMax:s.stamina);
+    if(!(limit>0))return 0;
+    const type=spiritType(s);
     let n=0;
     if(type==='fire'){
-      if(s.bed!==0||s.workScreen&&s.workScreen!=='workshop05')return 0;
+      if(!auto&&(s.bed!==0||s.workScreen&&s.workScreen!=='workshop05'))return 0;
       for(const job of Object.values(MoonExpansion.data().jobs)){
         if(n>=limit)break;
-        if(!job||job.aided||job.until<=t+1000)continue;
+        if(!job||job.aided||job.until<=t+1000||job.started>t)continue;
         job.until=Math.max(t+1000,job.until-[8000,12000,16000][stage(s)]);
         job.aided=true;n++;
       }
     }else if(type==='water'||type==='earth'){
-      const a=assignedBeds(s);
-      if(!a)return 0;
-      const targets=a.indices.flatMap(b=>a.beds[b].map((_,k)=>[b,k]));
-      const first=Math.max(0,Math.floor(s.cursor||0))%targets.length;
-      for(let i=0;i<targets.length&&n<limit;i++){
-        const index=(first+i)%targets.length,[b,k]=targets[index];
-        if(!G.screens[a.screen].spiritWork(b,k,type==='earth'?'till':'water',t,offline,stage(s)))continue;
-        s.cursor=(index+1)%targets.length;n++;
+      const zones=auto?['garden','fruitFarm','herbFarm'].filter(ready).map(screen=>{
+        const beds=screen==='garden'?G.S.beds:Farm03.data(screen==='fruitFarm'?'fruit':'herb').beds;
+        return {screen,beds,indices:beds.map((_,i)=>i)};
+      }):[assignedBeds(s)].filter(Boolean);
+      const targets=[];
+      for(const {screen,beds,indices} of zones)for(const b of indices){
+        beds[b].forEach((c,k)=>{
+          if(type==='earth'?c.s==='empty':!c.wet&&(c.s==='seed'||c.s==='bud'))targets.push([screen,b,k]);
+        });
       }
+      const first=(s.cursor||0)%(targets.length||1);
+      for(let i=0;i<targets.length&&n<limit;i++){
+        const index=(first+i)%targets.length,[screen,b,k]=targets[index];
+        if(!G.screens[screen].spiritWork(b,k,type==='earth'?'till':'water',t,offline,stage(s),s))continue;
+        s.cursor=index+1;n++;
+      }
+    }
+    // Only commit a refill after a valid task, including on trial plots.
+    if(n&&refill){
+      m.honey--;s.stamina=staminaMax;
+      SpiritHome.meal(s,t);
+      if(offline)m.jarUsed=(m.jarUsed||0)+1;
+      else toast(SpiritHome.nameOf(s)+' · 꿀 한 병을 마셨어요');
     }
     spend(s,n,t);return n;
   }
@@ -294,21 +312,31 @@ const Expansion09 = (() => {
     if(!m.house)return report;
     const from=Math.max(away,now-maximumAway,m.workSince||0);
     // Three-second batches, capped at 12 hours. A spirit cannot work before it was met.
-    // Each individual plot/job costs one strength; honey is never spent without the player.
+    // Each individual plot/job costs one strength; only the purchased jar can spend stocked honey.
     for(let t=from+workInterval;t<=now;t+=workInterval){
       advanceGrowth(t);
+      let worked=0, wake=Infinity;
       for(const s of spirits()){
+        if(s.next>t)wake=Math.min(wake,s.next);
         if(t<(s.metAt||0))continue;
         const type=spiritType(s);
-        if(Object.prototype.hasOwnProperty.call(report,type))report[type]+=workBatch(s,t,true);
+        if(Object.prototype.hasOwnProperty.call(report,type)){const n=workBatch(s,t,true);report[type]+=n;worked+=n;}
       }
-      if(!spirits().some(s=>s.stamina>0&&s.bed>=0))break;
+      // No more tasks until a timer expires. Preserve the original three-second grid.
+      if(!worked){
+        for(const beds of [G.S.beds,G.S.farm03?.fruit?.beds,G.S.farm03?.herb?.beds]){
+          for(const bed of beds||[])for(const c of bed)if(c.wet&&c.until>t)wake=Math.min(wake,c.until);
+        }
+        if(wake>now)break;
+        t+=Math.max(0,Math.ceil((wake-t)/workInterval)-1)*workInterval;
+      }
     }
     advanceGrowth(now);
     return report;
   }
   function assign(s,screen,bed){
     if(!spirits().includes(s))return false;
+    if(s.badge)s.badgeOff=true;
     s.bed=bed;s.workScreen=screen;s.cursor=0;s.next=Date.now()+workInterval;
     save(true);return true;
   }
@@ -407,6 +435,7 @@ const Expansion09 = (() => {
     }else if(G.screen==='garden'&&m.awayReport&&!G.popup&&!(G.toast?.until>Date.now())){
       const r=m.awayReport,parts=[];
       if(r.water)parts.push('물주기 '+r.water+'회');if(r.earth)parts.push('땅 갈기 '+r.earth+'회');if(r.fire)parts.push('공방 도움 '+r.fire+'회');
+      if(m.jarUsed){parts.push('꿀 '+m.jarUsed+'병 사용');m.jarUsed=0;}
       if(parts.length)toast('쉬는 동안 정령이 '+parts.join(' · ')+' 했어요',5000);
       delete m.awayReport;save(true);
     }else if(G.screen==='garden'&&!m.seedNotice&&Object.keys(m.seedBasket).length&&!G.popup&&!(typeof buddyBusy==='function'&&buddyBusy())){

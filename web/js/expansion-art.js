@@ -2,6 +2,7 @@ window.MOONFLO_ART = {
   "beds": "img/expansion/beds.webp",
   "fruit": "img/expansion/fruit.webp",
   "herb": "img/expansion/herb.webp",
+  "friends": "img/expansion/friends.webp",
   "spirits": "img/expansion/spirits.webp",
   "spiritRoom": "img/expansion/spiritRoom.webp",
   "nav": "img/expansion/nav.webp",
