@@ -81,16 +81,31 @@ const SpiritHome = (() => {
     else if(im)ctx.drawImage(im,col*im.width/3,row*im.height/3,im.width/3,im.height/3,x,y,w,w);
     if(s.badge&&!s.badgeOff)atlas(0,3,x+w*.45,y+w*.52,w*.34);
   }
+  const dewdrop=()=>owned().find(s=>s.nickname===friends[0].name);
+  function replayFirst(m){
+    return !m.dewStoryDone && dewdrop()
+      && !owned().some(s=>friends.slice(1).some(f=>f.name===s.nickname));
+  }
   function nextFriend(){
     const m=Expansion09.state();
-    if(!m.house||!friends.every(f=>Expansion09.owns(f.type))||day()<=(m.lastDiscovery??-1))return;
+    if(!m.house||!friends.every(f=>Expansion09.owns(f.type)))return;
+    if(replayFirst(m))return friends[0];
+    if(day()<=(m.lastDiscovery??-1))return;
     return friends.find(f=>!owned().some(s=>s.nickname===f.name));
   }
   function invite(){
     const f=nextFriend(),m=Expansion09.state();
+    if(f===friends[0]&&replayFirst(m)&&m.visit&&!m.visit.replay){
+      m.pendingVisit=m.visit;delete m.visit;save(true);
+    }
+    if(f&&f!==friends[0]&&!m.visit&&m.pendingVisit?.type===f.type){
+      m.visit=m.pendingVisit;delete m.pendingVisit;save(true);
+    }
     if(!f||m.visit||G.popup)return;
-    Expansion09.explain(f.title,[f.story,'달해  '+f.goal],()=>{
-      m.visit={type:f.type,n:0,rooms:[]};save(true);
+    const replay=!!replayFirst(m);
+    Expansion09.explain(f.title,[f.story,replay?'달해  “지난번에 띄운 꽃 열 송이가 다 돌아왔네. 한 송이씩 다시 띄워 볼까?”':'달해  '+f.goal],()=>{
+      if(m!==Expansion09.state()||nextFriend()!==f||m.visit)return;
+      m.visit={type:f.type,n:0,rooms:[],replay};save(true);
     });
   }
   function progress(type,value){
@@ -107,6 +122,19 @@ const SpiritHome = (() => {
         this.btns=[];
         const [x,y,w,h]=r;
         text('꽃배 '+q.n+' / 10   ·   누르면 한 송이씩 띄워요',x+w/2,y+40,35,'#714629','center');
+        if(q.replay){
+          const cells=gridRects([x,y+110,w,h-145],5,2,18);
+          cells.forEach((rect,i)=>{
+            const disabled=!!((q.sent||0)&(1<<i));
+            button(rect,disabled?'띄웠어요':'꽃배 '+(i+1),{size:31,disabled});
+            this.btns.push({rect,disabled,fn:()=>{
+              if(G.syncHold||G.restoring||m!==Expansion09.state()||m.visit!==q||(q.sent&(1<<i)))return;
+              q.sent=(q.sent||0)|(1<<i);q.n++;save(true);
+              if(q.n===10){G.popup=null;claim();}
+            }});
+          });
+          return;
+        }
         FLOWERS.forEach((flower,i)=>{
           const n=G.S.flowers[flower.id]||0;
           const rect=[x+i%3*w/3,y+90+Math.floor(i/3)*122,w/3-12,106];
@@ -122,12 +150,45 @@ const SpiritHome = (() => {
     if(f.type==='earth'&&q.n<15)return toast('과일을 '+(15-q.n)+'개 더 수확해 주세요.');
     if(f.type==='fire'&&q.rooms.length<3)return toast('아직 필요한 것 · '+['잼','차','향수'].filter((_,i)=>!q.rooms.includes(['jam','tea','perfume'][i])).join(' · '));
     Expansion09.explain(f.name+'의 첫 인사',[f.finish],()=>{
-      if(nextFriend()!==f||m.visit!==q)return;
+      if(G.syncHold||G.restoring||m!==Expansion09.state()||nextFriend()!==f||m.visit!==q)return;
       const now=Date.now();
-      const s={type:f.type,nickname:f.name,badge:false,bed:-1,bond:0,next:now+3000,cursor:0,stamina:Expansion09.staminaMax,metAt:now,seedAt:now};
-      care(s);chosen=owned().push(s)-1;
+      const s=(q.replay&&dewdrop())||{type:f.type,nickname:f.name,badge:false,bed:-1,bond:0,next:now+3000,cursor:0,stamina:Expansion09.staminaMax,metAt:now,seedAt:now};
+      if(!owned().includes(s)){care(s);owned().push(s);}
+      chosen=owned().indexOf(s);
+      if(f===friends[0])m.dewStoryDone=true;
       m.lastDiscovery=day();delete m.visit;syncActors(now);save(true);sparkle(chosen,'#ffdb85',16);
+      if(f===friends[0])shopLesson(s);
     },r=>atlas(0,types[f.type],r[0]+40,r[1]+210,180));
+  }
+  function shopLesson(s){
+    const m=Expansion09.state();
+    if(m.moonLessonDone||G.popup||!s)return;
+    const lines=[
+      '“달해 씨, 이슬이에게 달빛 금배지를 달아 주면 물 줄 곳을 스스로 찾아가요. 배지는 한 친구에게만 쓸 수 있어요.”',
+      '“마법 꿀병은 모두 함께 써요. 힘이 다하면 모아 둔 꿀을 한 병씩 먹으니, 꿀이 떨어지면 채워 주세요.”'
+    ];
+    openPopup({title:'소연 · 달빛 상점',page:0,mustRead:true,draw(r){
+      const [x,y,w,h]=r,i=this.page;
+      atlas(i,3,x,y,200);
+      wrap(lines[i],x+220,y+50,w-240,39,'#5c3d1e');
+      const have=i?m.magicJar:s.badge;
+      text((i?'마법 꿀병':'이슬의 금배지')+'  ·  '+(have?'이미 보유 중':'50 다이아')+'     보유 '+G.S.gems+' 다이아',x+w/2,y+290,35,'#754624','center');
+      const done=show=>{
+        if(m!==Expansion09.state()||G.syncHold||G.restoring||G.popup!==this)return;
+        m.moonLessonDone=true;save(true);G.popup=null;
+        if(show)shop(s);
+      };
+      this.btns=[];
+      const add=(cx,label,fn)=>{
+        const rect=[cx-210,y+390,420,110];
+        button(rect,label,{size:36});this.btns.push({rect,fn});
+      };
+      if(!i)add(x+w/2,'다음',()=>{this.page=1;});
+      else {
+        add(x+w*.26,'나중에',()=>done(false));
+        add(x+w*.74,'달빛 상점 보기',()=>done(true));
+      }
+    }});
   }
   function shop(s){
     const m=Expansion09.state();
@@ -273,7 +334,10 @@ const SpiritHome = (() => {
   }
   function enter() {
     const t=Date.now();
-    lastFrame=t;drag=null;syncActors(t);refresh();Expansion09.meetWater();invite();
+    lastFrame=t;drag=null;syncActors(t);refresh();Expansion09.meetWater();
+    const m=Expansion09.state();
+    if(m.dewStoryDone&&!m.moonLessonDone&&dewdrop())shopLesson(dewdrop());
+    else invite();
   }
   function down(p) {
     const hitButton=shortcuts.find(b=>inRect(p,b.rect));
