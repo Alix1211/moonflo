@@ -21,13 +21,26 @@ const h=G.screens.spiritHouse;
 window.draw=()=>{G.dirty=true;frame0()};
 const tap=(x,y)=>{draw();h.down({x,y});h.up({x,y},true);draw()};
 const btn=(i=0)=>{draw();let b=G.popup.btns[i];if(b.disabled)throw Error('disabled');b.fn();draw()};
+{
+
+ const dew={type:'water',nickname:'이슬',badge:true,bed:-1,stamina:82,bond:7,next:0};
+ list.push(dew);m.lastDiscovery=SpiritHome.day();G.S.flowers.tulip=0;
+ h.onEnter();btn();btn();tap(1100,480);
+ for(let k=0;k<10;k++)btn(k);
+ btn();check(list.length===4&&list[3]===dew&&dew.badge&&dew.bond===7,'keep dew');
+ btn();btn(1);check(G.popup.title.includes('달빛 상점')&&G.S.gems===350&&!m.magicJar,'no auto purchase');
+ G.popup=null;h.onEnter();check(!G.popup,'no repeat');
+ list.pop();delete m.dewStoryDone;delete m.moonLessonDone;delete m.lastDiscovery;G.S.flowers.tulip=10;
+}
 for(let j=0;j<3;j++){
  h.onEnter();btn();btn();
  if(j===1)SpiritHome.progress('earth',15);
  if(j===2)for(const room of ['jam','tea','perfume']){MoonExpansion.data().jobs[room]={id:0,until:0};MoonExpansion.collect(room)}
  tap(1100,480);
  if(!j)for(let k=0;k<10;k++)btn();
- btn();check(list.length===4+j,'award '+j);h.onEnter();check(!G.popup,'daily');m.lastDiscovery--;
+ btn();check(list.length===4+j,'award '+j);
+ if(!j){btn();btn();check(!G.popup&&!list[3].badge&&!m.magicJar&&G.S.gems===350,'skip lesson');}
+ h.onEnter();check(!G.popup,'daily');m.lastDiscovery--;
 }
 check(!G.S.flowers.tulip,'gift');
 for(let i=0;i<6;i++){tap(640+144*i,270);tap(1000,480);btn();check(list[i].badge,'badge '+i)}
