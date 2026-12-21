@@ -208,8 +208,8 @@ const Expansion09 = (() => {
   function discovery(){
     const m=ensure();
     if(SpiritHome.day()<=(m.lastDiscovery??-Infinity))return null;
-    if(owns('water')&&m.worked.water&&!owns('earth'))return 'earth';
-    if(owns('earth')&&m.worked.earth&&!owns('fire'))return 'fire';
+    if(owns('water')&&!owns('earth'))return 'earth';
+    if(owns('earth')&&!owns('fire'))return 'fire';
     return null;
   }
   function meetWater(){
