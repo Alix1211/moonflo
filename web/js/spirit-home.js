@@ -47,7 +47,8 @@ const SpiritHome = (() => {
     advance(s,today);save(true);sparkle(i,'#f8df96',12);
     return true;
   }
-  function refresh() {
+  let checkedDay;
+  function refresh(entering=false) {
     const today=day();
     let changed=false;
     for(const s of owned()){
@@ -55,6 +56,11 @@ const SpiritHome = (() => {
       if(advance(s,today))changed=true;
     }
     if(changed)save(true);
+    if(entering)checkedDay=today;
+    else if(checkedDay!==today&&!G.popup&&!drag&&!G.syncHold&&!G.restoring){
+      checkedDay=today;
+      welcome();
+    }
   }
   const friends=[
     {type:'water',name:'이슬',title:'돌아오는 꽃배',story:'달해가 연못에 꽃 한 송이를 띄웠어요. 건너편 갈대가 사각거리더니 꽃이 다시 발치로 돌아왔어요.',goal:'“누가 밀어 주는 걸까? 일반꽃 열 송이를 한 송이씩 띄워 봐야지.”',finish:'열 번째 꽃배에 작은 손님이 타고 왔어요. “난 이슬이야. 이번엔 내가 건너왔어!”'},
@@ -334,10 +340,24 @@ const SpiritHome = (() => {
   }
   function enter() {
     const t=Date.now();
-    lastFrame=t;drag=null;syncActors(t);refresh();Expansion09.meetWater();
+    lastFrame=t;drag=null;syncActors(t);refresh(true);welcome();
+  }
+  function welcome(){
+    if(Expansion09.meetWater()||G.popup)return;
+    const type=Expansion09.discovery();
+    if(type){
+      const spot=type==='earth'?'뒷문':'아궁이';
+      Expansion09.explain('공방에서 온 소식',['소연  “달해 씨, 공방 '+spot+' 쪽에서 소리가 나요. 같이 살펴볼까요?”'],()=>{
+        if(Expansion09.discovery()!==type)return;
+        go('workshop05');
+        Workshop05.encounter(type);
+      });
+      return;
+    }
+    if(nextFriend()){invite();return;}
     const m=Expansion09.state();
     if(m.dewStoryDone&&!m.moonLessonDone&&dewdrop())shopLesson(dewdrop());
-    else invite();
+
   }
   function down(p) {
     const hitButton=shortcuts.find(b=>inRect(p,b.rect));
