@@ -171,7 +171,7 @@ const SpiritHome = (() => {
     if(m.moonLessonDone||G.popup||!s)return;
     const lines=[
       '“달해 씨, 이슬이에게 달빛 금배지를 달아 주면 물 줄 곳을 스스로 찾아가요. 배지는 한 친구에게만 쓸 수 있어요.”',
-      '“마법 꿀병은 모두 함께 써요. 힘이 다하면 모아 둔 꿀을 한 병씩 먹으니, 꿀이 떨어지면 채워 주세요.”'
+      '“마법 꿀병은 모두 함께 써요. 힘이 20 이하가 되면 모아 둔 꿀을 한 병씩 먹으니, 꿀이 떨어지면 채워 주세요.”'
     ];
     openPopup({title:'소연 · 달빛 상점',page:0,mustRead:true,draw(r){
       const [x,y,w,h]=r,i=this.page;
@@ -205,7 +205,7 @@ const SpiritHome = (() => {
         const top=y+i*276,have=i?m.magicJar:s.badge;
         atlas(i,3,x,top+20,205);
         text(i?'마법의 꿀병':'달빛 금배지 · '+nameOf(s),x+225,top+48,42,'#754624');
-        text(i?'힘이 다하면 보유 꿀을 스스로 먹어요. 전원 공용':'맡기지 않아도 할 일을 찾아요. 이 정령 전용',x+225,top+111,32,'#855c3b');
+        text(i?'힘 20 이하일 때 꿀 한 병 자동 사용 · 전원 공용':'맡기지 않아도 할 일을 찾아요. 이 정령 전용',x+225,top+111,32,'#855c3b');
         const rect=[x+225,top+144,w-240,104];
         const label=have?(i?'설치 완료 · 꿀 '+m.honey+'병':s.badgeOff?'다시 장착':'배지 벗기'):'50 다이아로 구매';
         const disabled=have?!!i:!(G.S.gems>=50);

@@ -245,13 +245,22 @@ const Expansion09 = (() => {
     const indices=Array.from({length:Math.min(bedRange(s),beds.length)},(_,i)=>(s.bed+i)%beds.length);
     return {screen,beds,indices};
   }
+  const effort={water:1,earth:2,fire:10};
+  function autoFeed(s,t,offline){
+    const m=state();
+    if(!m.magicJar||!(m.honey>=1)||!(s.stamina<=20))return false;
+    m.honey--;s.stamina=staminaMax;
+    SpiritHome.meal(s,t);
+    if(offline)m.jarUsed=(m.jarUsed||0)+1;
+    else toast(SpiritHome.nameOf(s)+' · 꿀 한 병을 마셨어요');
+    return true;
+  }
   function workBatch(s,t,offline=false){
     if(s.next>t)return 0;
-    const m=state(),auto=s.badge&&!s.badgeOff;
-    const refill=s.stamina===0&&m.magicJar&&m.honey>0;
-    const limit=Math.min(workSize(s),refill?staminaMax:s.stamina);
+    const auto=s.badge&&!s.badgeOff,type=spiritType(s);
+    const cost=effort[type]||1;
+    const limit=Math.min(workSize(s),Math.ceil(s.stamina/cost));
     if(!(limit>0))return 0;
-    const type=spiritType(s);
     let n=0;
     if(type==='fire'){
       if(!auto&&(s.bed!==0||s.workScreen&&s.workScreen!=='workshop05'))return 0;
@@ -279,19 +288,14 @@ const Expansion09 = (() => {
         s.cursor=index+1;n++;
       }
     }
-    // Only commit a refill after a valid task, including on trial plots.
-    if(n&&refill){
-      m.honey--;s.stamina=staminaMax;
-      SpiritHome.meal(s,t);
-      if(offline)m.jarUsed=(m.jarUsed||0)+1;
-      else toast(SpiritHome.nameOf(s)+' · 꿀 한 병을 마셨어요');
-    }
-    spend(s,n,t);return n;
+    spend(s,n*cost,t);
+    if(n)autoFeed(s,t,offline);
+    return n;
   }
   function work(t=Date.now()){
     const m=ensure();
     if(document.hidden||G.restoring||G.syncHold||G.popup?._sync||G.popup?.mustRead||!m.house)return;
-    let n=0;for(const s of spirits())n+=workBatch(s,t);
+    let n=0;for(const s of spirits()){if(autoFeed(s,t,false))n++;n+=workBatch(s,t);}
     if(n)save();
   }
   // Advance each completed growth stage at the historical time before the next spirit action.
@@ -312,13 +316,14 @@ const Expansion09 = (() => {
     if(!m.house)return report;
     const from=Math.max(away,now-maximumAway,m.workSince||0);
     // Three-second batches, capped at 12 hours. A spirit cannot work before it was met.
-    // Each individual plot/job costs one strength; only the purchased jar can spend stocked honey.
+
     for(let t=from+workInterval;t<=now;t+=workInterval){
       advanceGrowth(t);
       let worked=0, wake=Infinity;
       for(const s of spirits()){
         if(s.next>t)wake=Math.min(wake,s.next);
-        if(t<(s.metAt||0))continue;
+        if(t<(s.metAt||0)){wake=Math.min(wake,s.metAt);continue;}
+        autoFeed(s,t,true);
         const type=spiritType(s);
         if(Object.prototype.hasOwnProperty.call(report,type)){const n=workBatch(s,t,true);report[type]+=n;worked+=n;}
       }
@@ -377,8 +382,9 @@ const Expansion09 = (() => {
   function collectAway(now=Date.now(),awayOverride=0){
     const m=ensure(), away=m.leftAt||awayOverride||Math.max(m.lastSeen||0,G.S.ts||0)||now;
     if(now<away){m.leftAt=0;m.lastSeen=now;return false;}
+    const used=m.jarUsed||0;
     const report=replayWork(away,now);
-    let changed=Object.values(report).some(n=>n>0);
+    let changed=(m.jarUsed||0)>used||Object.values(report).some(n=>n>0);
     if(changed){
       m.awayReport??={water:0,earth:0,fire:0};
       for(const type of Object.keys(report))m.awayReport[type]+=report[type];
@@ -427,6 +433,7 @@ const Expansion09 = (() => {
     if(G.restoring||G.syncHold||document.hidden)return;
     const m=ensure();
     if(m.leftAt||pendingResume)resume();
+    deliverHoneyGift();
     if(Date.now()-m.lastSeen>=MIN){m.lastSeen=Date.now();save();}
     if(G.screen==='garden'&&!m.notice&&!G.popup&&!(typeof buddyBusy==='function'&&buddyBusy())){
       explain('마을 소식',['새로운 이야기가 열렸어요. 마을에 가서 인사를 해 볼까요?'],()=>{

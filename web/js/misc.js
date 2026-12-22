@@ -150,7 +150,17 @@ function openOrders() {
 
 /* ---------- 우체통 ---------- */
 // 편지는 나중에 구글 시트에서 받아 옴. 지금은 저장된 편지만 보여 줌.
+const honeyGiftId='moonflo_honey_20261222';
+function deliverHoneyGift(){
+  const S=G.S;
+  if(G.restoring||G.syncHold||RULES.mailFrom!=='달해'||!S.expansion09?.house||
+     S.claimed?.[honeyGiftId]||S.mails.some(m=>m.id===honeyGiftId))return;
+  S.mails.push({id:honeyGiftId,from:'문플로 개발팀',read:false,gift:{gems:120},
+    body:'달해님께\n업데이트 실수로 불편을 드려 죄송해요.\n사과의 마음을 담아 다이아 120개를 보내요.'});
+  save(true);G.dirty=true;
+}
 function openMail() {
+  deliverHoneyGift();
   let open = null, writing = false, sent = '', gifting = null;
   if (window.pullMails) pullMails();
   openPopup({
@@ -158,7 +168,8 @@ function openMail() {
     fields(r) { return writing ? [{ key: 'reply', multi: true, rect: [r[0], r[1] + 20, r[2], G.mode === 'pad' ? 250 : 600], size: G.mode === 'pad' ? 38 : 44, ph: '여기를 눌러 편지를 적어 주세요. 키보드의 마이크로 말해도 돼요' }] : null; },
     draw(r) {
       this.btns = [];
-      const list = G.S.mails;
+      const gift=!G.S.claimed?.[honeyGiftId]&&G.S.mails.find(m=>m.id===honeyGiftId);
+      const list=gift?[...G.S.mails.filter(m=>m!==gift),gift]:G.S.mails;
       if (writing) {
         const pd = G.mode === 'pad', by = pd ? r[1] + 300 : r[1] + 660, bw = (r[2] - 20) / 2;
         const b1 = [r[0], by, bw, 120], b2 = [r[0] + bw + 20, by, bw, 120];
@@ -279,6 +290,7 @@ function giftText(g) {
   return p.join(' · ') || '선물';
 }
 function claimGift(mail) {
+  if(G.restoring||G.syncHold||!G.S.mails.includes(mail))return;
   const g = mail.gift, S = G.S; if (!g) return;
   S.claimed = S.claimed || {}; if (S.claimed[mail.id]) return;
   S.claimed[mail.id] = true;
@@ -287,7 +299,7 @@ function claimGift(mail) {
   for (const id in (g.seeds || {})) S.seeds[id] = (S.seeds[id] || 0) + g.seeds[id];
   for (const id in (g.flowers || {})) S.flowers[id] = (S.flowers[id] || 0) + g.flowers[id];
   for (const id in (g.items || {})) addItem(id, g.items[id]);
-  save(); G.dirty = true; toast(`선물을 받았어요! ${giftText(g)}${hm}`, hm ? 4200 : 2200);
+  save(true); G.dirty = true; toast(`선물을 받았어요! ${giftText(g)}${hm}`, hm ? 4200 : 2200);
 }
 
 /* ---------- 모래시계: 인벤토리에 모아 두었다가 원할 때 사용 ---------- */
