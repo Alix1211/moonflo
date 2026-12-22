@@ -8,15 +8,25 @@ function installMoonMatch(group) {
   const COST = () => farmMode ? 20 : seedCost();
   const matchAsset = f => farmMode ? Farm03.art(f.id+'Tile') : G.img['block_' + f.id];
   const N = 7;
-  /* 퍼즐판 꽃 종류는 늘 matchKinds(6)종. 밭을 사서 열린 꽃(7번째 꽃부터)은 항상 판에 나오고,
-     그 수만큼 처음 6종 중에서 무작위로 빠짐 → 난이도는 그대로. 게시판 의뢰가 요구하는 처음 꽃은 우선 남김 */
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const range = (a, b) => Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i);
-  const neededIdx = () => { const s = new Set(); for (const o of (G.S.orders || [])) for (const id in o.need) { const i = flowers().findIndex(f => f.id === id); if (i >= 0 && i < openKinds()) s.add(i); } return [...s]; };
-  function pickKinds() {                              // 의뢰에 필요한 꽃 먼저, 나머지는 열린 꽃 전체에서 무작위
-    const base = RULES.matchKinds, open = openKinds(), nd = shuffle(neededIdx()).slice(0, base);
-    const rest = shuffle(range(0, open).filter(i => !nd.includes(i)));
-    return nd.concat(rest).slice(0, Math.min(base, open)).sort((x, y) => x - y);
+  function pickKinds() {
+    const S=G.S, open=openKinds(), age=S.flowerWait||[], demand={};
+    const add=need=>{for(const [id,n] of Object.entries(need||{}))
+      if(FLOWER[id])demand[id]=(demand[id]||0)+n;};
+    for(const o of S.orders||[])add(o.need);
+    for(const sc of SCENES)if(S.story?.active?.[sc.id])add(sc.need);
+    const ranked=shuffle(range(0,open)).map(i=>{
+      const id=FLOWERS[i].id, wait=age[i]||0;
+      const missing=Math.max(0,(demand[id]||0)-(S.flowers[id]||0));
+      return {i,wait,missing,urgent:wait>=2};
+    });
+    ranked.sort((a,b)=>b.urgent-a.urgent||Number(b.missing>0)-Number(a.missing>0)||
+      b.wait-a.wait||b.missing-a.missing);
+    const chosen=ranked.slice(0,RULES.matchKinds).map(x=>x.i);
+    S.flowerWait=range(0,open).map(i=>chosen.includes(i)?0:(age[i]||0)+1);
+    S.flowerMoves=0;
+    return chosen.sort((a,b)=>a-b);
   }
   const kinds = () => {
     const S = player(), open = farmMode ? flowers().length : openKinds();
@@ -24,7 +34,7 @@ function installMoonMatch(group) {
     return S.kinds;
   };
   const rk = () => kinds()[Math.floor(Math.random() * kinds().length)];
-  const newKinds = () => { player().kinds = farmMode ? range(0, flowers().length) : pickKinds(); player().kindsOpen = farmMode ? flowers().length : openKinds(); };       // 새로 섞을 때: 열린 새 꽃은 꼭 들어가고, 처음 꽃은 무작위
+  const newKinds = () => { player().kinds = farmMode ? range(0, flowers().length) : pickKinds(); player().kindsOpen = farmMode ? flowers().length : openKinds(); };
   const st = { g: null, sel: null, press: null, anim: null, hint: null, bg: null, bgMode: '' }; if (!farmMode) G._gh = { st, trySwap, kinds, newKinds, tile: (t, sp) => tile(t, sp) };
   let uid = 1;
   // 테스트용: 새로 생기는 칩 중 이 비율만큼 특수탄으로 나옴 (테스트 끝나면 0으로)
@@ -58,9 +68,33 @@ function installMoonMatch(group) {
       st.g = []; for (let r = 0; r < N; r++) st.g.push(b.slice(r * N, r * N + N).map(v => tile(v[0], v[1] || null)));
       if (findRuns().length || (TEST_SP && st.g.flat().filter(x => x.sp).length < 5)) st.g = fresh();
     } else st.g = fresh();
-    if (!farmMode && player().kindsDay !== todayKey()) { player().kindsDay = todayKey(); if (player().kindsDay0) { newKinds(); st.g = fresh(); } player().kindsDay0 = 1; }
+    if(!farmMode)syncFlowers();
     if (!hasMove()) st.g = fresh();
     storeBoard();
+  }
+  // Swap whole colours, keeping special chips, positions and possible matches.
+  function syncFlowers(){
+    const palette=kinds(), cells=st.g.flat();
+    const old=[...new Set(cells.map(x=>x.t))];
+    const incoming=palette.filter(i=>!old.includes(i));
+    const map=new Map(old.filter(i=>!palette.includes(i)).map((i,k)=>[i,incoming[k]]));
+    for(const x of cells)if(map.has(x.t))x.t=map.get(x.t);
+    // Older boards may contain more than six colours. Avoid making free matches.
+    for(const x of cells)if(x.t==null){
+      for(const i of shuffle([...palette])){
+        x.t=i;
+        if(!findRuns().some(run=>run.cells.some(([r,c])=>st.g[r][c]===x)))break;
+      }
+    }
+    for(const i of palette)if(!cells.some(x=>x.t===i)){
+      const source=palette.reduce((a,b)=>cells.filter(x=>x.t===a).length>=cells.filter(x=>x.t===b).length?a:b);
+      cells.find(x=>x.t===source).t=i;
+    }
+    st.sel=st.hint=st.press=null;
+    if(!hasMove()){
+      const specials=cells.map(x=>x.sp);
+      do {st.g=fresh();st.g.flat().forEach((x,i)=>x.sp=specials[i]);}while(!hasMove());
+    }
   }
   function storeBoard() { player().board = st.g.flat().map(x => x.sp ? [x.t, x.sp] : [x.t]); save(); }
 
@@ -265,7 +299,9 @@ function installMoonMatch(group) {
     st.anim = { kind: 'fall', t0: Date.now(), dur: 180 + maxDrop * 45, fn: () => {
       for (const row of st.g) for (const x of row) { x.dy = 0; x.dy0 = 0; }
       if (resolve(null)) return;
-      if (!hasMove()) { newKinds(); st.g = fresh(); toast('칩을 새로 섞었어요'); }
+      if(!farmMode && (G.S.flowerMoves=(G.S.flowerMoves||0)+1)>=10){
+        newKinds();syncFlowers();
+      }else if (!hasMove()) { newKinds(); st.g = fresh(); toast('칩을 새로 섞었어요'); }
       storeBoard();
     } };
     G.dirty = true;
@@ -410,7 +446,12 @@ function installMoonMatch(group) {
   }
 
   const scr = G.screens[farmMode ? group+'Glass' : 'greenhouse'] = {
-    onEnter() { newKinds(); if (!st.g) { st.anim = st.press = st.sel = st.hint = null; st.fx = []; loadBoard(); } },      // 들어올 때마다 처음 꽃 자리를 새로 뽑음 (새로 열린 꽃은 항상, 깔린 칩은 그대로)
+    onEnter() {
+      if(st.anim)return;
+      newKinds();
+      if(!st.g){st.press=st.sel=st.hint=null;st.fx=[];loadBoard();}
+      else if(!farmMode){syncFlowers();storeBoard();}
+    },
     onMode() { st.bg = null; },
     busy: () => !!st.anim || st.fx.length > 0 || !!st.hint || !!st.sel,
     slow: () => !!(st.g && st.g.some(r => r.some(x => x && x.sp))),      // 가만히 있을 때 특수탄 반짝임만: 초당 10번
